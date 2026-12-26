@@ -337,6 +337,10 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         var cloudSecretDraft by remember { mutableStateOf("") }
                         var cloudVaultStatus by remember { mutableStateOf("Credentials are encrypted with an Android Keystore AES-GCM key on this device.") }
                         var cloudTaskItems by remember { mutableStateOf(cloudTasks.all()) }
+                        var githubRepository by remember { mutableStateOf("alvisaryafahreza7-pixel/AI-HUB-") }
+                        var githubBranch by remember { mutableStateOf("main") }
+                        var githubDispatchStatus by remember { mutableStateOf("No remote workflow dispatched from this screen yet.") }
+                        var confirmGithubDispatch by remember { mutableStateOf(false) }
                         Text("Provider registry: ${CloudProviderRegistry.providers.size} provider profiles across OAuth apps, compute, CI/CD, storage, databases, AI, and MCP.")
                         OutlinedTextField(
                             value = cloudProviderId,
@@ -369,6 +373,44 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                             cloudVaultStatus = "Credential removed for " + cloudProviderId + "."
                         }, enabled = cloudVault.isConnected(cloudProviderId), modifier = Modifier.fillMaxWidth()) { Text("Disconnect / remove credential") }
                         Text(cloudVaultStatus, style = MaterialTheme.typography.bodySmall)
+                        HorizontalDivider()
+                        Text("GitHub Actions • on-demand remote build", style = MaterialTheme.typography.titleMedium)
+                        Text("Uses the GitHub Actions credential saved under provider ID github_actions. The token stays in the encrypted local vault and is sent only to api.github.com over HTTPS.")
+                        OutlinedTextField(value = githubRepository, onValueChange = { githubRepository = it.trim() }, modifier = Modifier.fillMaxWidth(), label = { Text("GitHub repository (owner/name)") }, singleLine = true)
+                        OutlinedTextField(value = githubBranch, onValueChange = { githubBranch = it.trim() }, modifier = Modifier.fillMaxWidth(), label = { Text("Branch") }, singleLine = true)
+                        Button(
+                            onClick = { confirmGithubDispatch = true },
+                            enabled = GitHubActionsPolicy.mayDispatch(githubRepository, "android-ci.yml", githubBranch, cloudVault.isConnected("github_actions")),
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Review and dispatch Android CI / debug APK build") }
+                        Text(githubDispatchStatus, style = MaterialTheme.typography.bodySmall)
+                        if (confirmGithubDispatch) {
+                            AlertDialog(
+                                onDismissRequest = { confirmGithubDispatch = false },
+                                title = { Text("Start a GitHub Actions run?") },
+                                text = { Text("This will start the android-ci.yml workflow on $githubRepository ($githubBranch). It runs tests and lint, then packages a debug APK. GitHub Actions usage limits may apply.") },
+                                confirmButton = {
+                                    TextButton(onClick = {
+                                        confirmGithubDispatch = false
+                                        githubDispatchStatus = "Sending workflow dispatch..."
+                                        scope.launch {
+                                            githubDispatchStatus = withContext(Dispatchers.IO) {
+                                                try {
+                                                    val token = cloudVault.get("github_actions")
+                                                        ?: error("Save a GitHub token under provider ID github_actions first.")
+                                                    OkHttpGitHubActionsTransport().dispatch(githubRepository, "android-ci.yml", githubBranch, token).message
+                                                } catch (e: Exception) {
+                                                    "Dispatch failed: " + (e.message ?: "unknown error")
+                                                }
+                                            }
+                                        }
+                                    }) { Text("Start workflow") }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { confirmGithubDispatch = false }) { Text("Cancel") }
+                                }
+                            )
+                        }
                         Text("Configured providers", style = MaterialTheme.typography.titleSmall)
                         CloudProviderRegistry.providers.forEach { provider ->
                             Text(provider.name + " • " + provider.id + " • " + if (cloudVault.isConnected(provider.id)) "Credential saved" else "Not connected",

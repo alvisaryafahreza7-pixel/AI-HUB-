@@ -160,6 +160,15 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
             else -> "AI HUB was not selected as the default digital assistant."
         }
     }
+    var homeRoleStatus by remember { mutableStateOf("AI HUB has not been selected as the Home launcher.") }
+    val homeRoleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val manager = if (android.os.Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
+        homeRoleStatus = when {
+            manager == null -> "Android Home role selection is unavailable; choose AI HUB from Home settings."
+            manager.isRoleHeld(RoleManager.ROLE_HOME) -> "AI HUB is selected as the default Home launcher."
+            else -> "AI HUB was not selected as the default Home launcher."
+        }
+    }
     val textToSpeech = remember(context) {
         TextToSpeech(context) { result -> ttsReady = result == TextToSpeech.SUCCESS }
     }
@@ -353,6 +362,43 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                     "Personalize" -> {
                         Text("Phone customization", style = MaterialTheme.typography.titleMedium)
                         Text("Open Android's own settings pages to personalize your home screen, display, sound, notifications, apps, and accessibility. Android will ask for any permissions or confirmation it requires.")
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("AI HUB Home Launcher", style = MaterialTheme.typography.titleSmall)
+                                val homeRoleManager = if (android.os.Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
+                                val isHomeRoleAvailable = homeRoleManager?.isRoleAvailable(RoleManager.ROLE_HOME) == true
+                                val isHomeRoleHeld = homeRoleManager?.isRoleHeld(RoleManager.ROLE_HOME) == true
+                                Text(if (isHomeRoleHeld) "AI HUB is currently the default Home app." else "Set AI HUB as your Home app to use its app list, search, favorites, and recent-app ordering as your launcher.")
+                                Button(
+                                    onClick = {
+                                        try {
+                                            val manager = if (android.os.Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
+                                            if (manager != null && manager.isRoleAvailable(RoleManager.ROLE_HOME)) {
+                                                if (manager.isRoleHeld(RoleManager.ROLE_HOME)) {
+                                                    homeRoleStatus = "AI HUB is already the default Home launcher."
+                                                } else {
+                                                    homeRoleLauncher.launch(manager.createRequestRoleIntent(RoleManager.ROLE_HOME))
+                                                }
+                                            } else {
+                                                val homeSettings = Intent("android.settings.HOME_SETTINGS")
+                                                if (homeSettings.resolveActivity(context.packageManager) != null) {
+                                                    context.startActivity(homeSettings)
+                                                    homeRoleStatus = "Choose AI HUB in Android Home settings."
+                                                } else {
+                                                    homeRoleStatus = "This device does not expose a Home app selection screen."
+                                                }
+                                            }
+                                        } catch (e: Exception) {
+                                            homeRoleStatus = "Could not request Home role: " + (e.message ?: "unknown error")
+                                        }
+                                    },
+                                    enabled = !isHomeRoleHeld,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text(if (isHomeRoleHeld) "Default Home launcher active" else "Set AI HUB as default Home launcher") }
+                                Text(homeRoleStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                Text("Android displays its own confirmation. This does not replace your launcher until you approve it.", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                         PhoneCustomizationCenter.shortcuts.forEach { shortcut ->
                             Card(Modifier.fillMaxWidth()) {
                                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

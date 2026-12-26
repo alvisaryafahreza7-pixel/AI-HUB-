@@ -43,7 +43,7 @@ class McpServerStore(context: Context) {
     fun add(server: McpServerConfig) {
         val current = all().filterNot { it.endpoint == server.endpoint }.toMutableList()
         current.add(server.copy(authToken = ""))
-        if (server.authToken.isNotBlank()) secrets.saveSecret(secretNamespace(server.endpoint), server.authToken)
+        secrets.saveSecret(secretNamespace(server.endpoint), server.authToken)
         val array = JSONArray()
         current.forEach { array.put(JSONObject().put("name", it.name).put("endpoint", it.endpoint)) }
         prefs.edit().putString("servers", array.toString()).apply()

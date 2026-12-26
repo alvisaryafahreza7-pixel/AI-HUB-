@@ -49,7 +49,10 @@ object TokenSaver {
             if (indentation.isEmpty() && output.lastOrNull() == cleaned) continue
             output.add(cleaned)
         }
-        return output.joinToString("\n").trim()
+        val firstContent = output.indexOfFirst { it.isNotBlank() }
+        val lastContent = output.indexOfLast { it.isNotBlank() }
+        if (firstContent < 0 || lastContent < firstContent) return ""
+        return output.subList(firstContent, lastContent + 1).joinToString("\\n")
     }
 
     val outputDirective: String =

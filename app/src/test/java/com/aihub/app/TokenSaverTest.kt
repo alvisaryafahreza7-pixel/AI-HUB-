@@ -36,6 +36,11 @@ fun main() {
     }
 
     @Test
+    fun preservesLeadingIndentationOnFirstCodeLine() {
+        assertEquals("    val answer = 42", TokenSaver.optimizeInput("    val answer = 42"))
+    }
+
+    @Test
     fun emptyInputRemainsEmpty() {
         assertEquals("", TokenSaver.optimizeInput(" \n  "))
     }

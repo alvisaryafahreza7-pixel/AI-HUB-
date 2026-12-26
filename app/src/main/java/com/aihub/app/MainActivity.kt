@@ -163,7 +163,7 @@ private fun testKilo(key: String): String = try {
 
 private fun sendChat(key: String, model: String, history: List<ChatMessage>): Pair<Boolean, String> = try {
     val messageArray = JSONArray()
-    history.forEach { messageArray.put(JSONObject().put("role", message.role).put("content", message.content)) }
+    history.forEach { item -> messageArray.put(JSONObject().put("role", item.role).put("content", item.content)) }
     val payload = JSONObject().put("model", model).put("messages", messageArray).put("stream", false)
     val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
     val request = Request.Builder().url("https://ai-gateway.kilo.ai/api/v1/chat/completions")

@@ -108,6 +108,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var automationDescription by remember { mutableStateOf("") }
     var browserAddress by remember { mutableStateOf("https://") }
     var browserStatus by remember { mutableStateOf("Ready to open a web page in your installed browser.") }
+    var phoneCustomizationStatus by remember { mutableStateOf("Choose a system page to customize your phone.") }
     var integrationSnapshot by remember { mutableStateOf<SystemIntegrationSnapshot?>(null) }
     var integrationStatus by remember { mutableStateOf("Not checked yet") }
     var shizukuPermissionStatus by remember { mutableStateOf("Permission not requested") }
@@ -272,7 +273,8 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                             "Commander" to "Commander",
                             "Memory" to "Memory & Knowledge",
                             "Skills" to "Skills",
-                            "Automation" to "Automation"
+                            "Automation" to "Automation",
+                            "Personalize" to "Customize your phone"
                         ).filter { (destination, label) ->
                             hubSearchQuery.isBlank() || destination.contains(hubSearchQuery, true) || label.contains(hubSearchQuery, true)
                         }
@@ -313,6 +315,31 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         OutlinedButton(onClick = { page = "Agents" }, modifier = Modifier.fillMaxWidth()) { Text("Open Agent Command Center") }
                         OutlinedButton(onClick = { page = "Providers" }, modifier = Modifier.fillMaxWidth()) { Text("Configure AI provider") }
                         OutlinedButton(onClick = { page = "Tools" }, modifier = Modifier.fillMaxWidth()) { Text("Explore tools & integrations") }
+                        OutlinedButton(onClick = { page = "Personalize" }, modifier = Modifier.fillMaxWidth()) { Text("Customize this phone") }
+                    }
+                    "Personalize" -> {
+                        Text("Phone customization", style = MaterialTheme.typography.titleMedium)
+                        Text("Open Android's own settings pages to personalize your home screen, display, sound, notifications, apps, and accessibility. Android will ask for any permissions or confirmation it requires.")
+                        PhoneCustomizationCenter.shortcuts.forEach { shortcut ->
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(shortcut.title, style = MaterialTheme.typography.titleSmall)
+                                    Text(shortcut.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    OutlinedButton(
+                                        onClick = {
+                                            phoneCustomizationStatus = if (PhoneCustomizationCenter.open(context, shortcut)) {
+                                                "Opened: " + shortcut.title
+                                            } else {
+                                                "Android does not provide this settings page on this device."
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text("Open " + shortcut.title) }
+                                }
+                            }
+                        }
+                        Text(phoneCustomizationStatus, color = MaterialTheme.colorScheme.secondary)
+                        Text("Note: AI HUB opens the system controls; it does not silently change protected settings. Home-screen layout, icons, and widgets depend on the selected launcher and available Android/OEM features.")
                     }
                     "Browser" -> {
                         Text("Android & Browser Integration", style = MaterialTheme.typography.titleMedium)

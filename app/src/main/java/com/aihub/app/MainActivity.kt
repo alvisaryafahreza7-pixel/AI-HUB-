@@ -399,6 +399,8 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         var confirmGithubDispatch by remember { mutableStateOf(false) }
                         var githubRunStatus by remember { mutableStateOf<GitHubWorkflowRun?>(null) }
                         var githubRunLookupStatus by remember { mutableStateOf("Run status has not been checked yet.") }
+                        var githubArtifacts by remember { mutableStateOf(emptyList<GitHubWorkflowArtifact>()) }
+                        var githubArtifactStatus by remember { mutableStateOf("Build artifacts have not been checked yet.") }
                         Text("Provider registry: ${CloudProviderRegistry.providers.size} provider profiles across OAuth apps, compute, CI/CD, storage, databases, AI, and MCP.")
                         OutlinedTextField(
                             value = cloudProviderId,
@@ -469,6 +471,42 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                             TextButton(onClick = {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(run.htmlUrl)))
                             }) { Text("Open GitHub run #${run.id} (${run.displayState()})") }
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val runId = githubRunStatus?.id ?: return@OutlinedButton
+                                githubArtifactStatus = "Checking artifacts for run #$runId..."
+                                scope.launch {
+                                    val result = withContext(Dispatchers.IO) {
+                                        try {
+                                            val token = cloudVault.get("github_actions")
+                                                ?: error("Save a GitHub token under provider ID github_actions first.")
+                                            Result.success(GitHubActionsArtifactClient().listArtifacts(githubRepository, runId, token))
+                                        } catch (e: Exception) { Result.failure<List<GitHubWorkflowArtifact>>(e) }
+                                    }
+                                    if (result.isSuccess) {
+                                        githubArtifacts = result.getOrDefault(emptyList())
+                                        githubArtifactStatus = if (githubArtifacts.isEmpty()) "No artifacts were published for this run."
+                                            else "Found ${githubArtifacts.size} artifact(s)."
+                                    } else {
+                                        githubArtifacts = emptyList()
+                                        githubArtifactStatus = "Artifact lookup failed: " + (result.exceptionOrNull()?.message ?: "unknown error")
+                                    }
+                                }
+                            },
+                            enabled = githubRunStatus != null && cloudVault.isConnected("github_actions"),
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("List artifacts for latest run") }
+                        Text(githubArtifactStatus, style = MaterialTheme.typography.bodySmall)
+                        githubArtifacts.forEach { artifact ->
+                            Card {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(artifact.name, style = MaterialTheme.typography.titleSmall)
+                                    Text("ID ${artifact.id} • ${artifact.sizeInBytes / 1024} KB • " + if (artifact.expired) "Expired" else "Available",
+                                        style = MaterialTheme.typography.bodySmall)
+                                    Text("Created: " + artifact.createdAt, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
                         }
                         if (confirmGithubDispatch) {
                             AlertDialog(

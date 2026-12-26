@@ -35,16 +35,14 @@ object McpClient {
                 .put("protocolVersion", "2025-03-26")
                 .put("capabilities", JSONObject())
                 .put("clientInfo", JSONObject().put("name", "AI Hub").put("version", "0.1.0")))
-        val initResponse = post(server.endpoint, initialize, null, null)
+        val initResponse = post(server, initialize, null, null)
         val initResult = initResponse.json.optJSONObject("result")
             ?: throw IllegalStateException(rpcError(initResponse.json) ?: "MCP initialize response is missing result.")
         val protocol = initResult.optString("protocolVersion", "2025-03-26")
         val sessionId = initResponse.sessionId
 
-        val notification = JSONObject()
-            .put("jsonrpc", "2.0")
-            .put("method", "notifications/initialized")
-        post(server.endpoint, notification, sessionId, protocol)
+        val notification = JSONObject().put("jsonrpc", "2.0").put("method", "notifications/initialized")
+        post(server, notification, sessionId, protocol)
 
         val tools = mutableListOf<McpTool>()
         var cursor: String? = null
@@ -58,7 +56,7 @@ object McpClient {
                 .put("id", requestId++)
                 .put("method", "tools/list")
                 .put("params", params)
-            val response = post(server.endpoint, listRequest, sessionId, protocol).json
+            val response = post(server, listRequest, sessionId, protocol).json
             val result = response.optJSONObject("result")
                 ?: throw IllegalStateException(rpcError(response) ?: "MCP tools/list response is missing result.")
             val items = result.optJSONArray("tools") ?: JSONArray()
@@ -79,13 +77,14 @@ object McpClient {
 
     private data class RpcResponse(val json: JSONObject, val sessionId: String?)
 
-    private fun post(endpoint: String, payload: JSONObject, sessionId: String?, protocol: String?): RpcResponse {
+    private fun post(server: McpServerConfig, payload: JSONObject, sessionId: String?, protocol: String?): RpcResponse {
         val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
         val builder = Request.Builder()
-            .url(endpoint)
+            .url(server.endpoint)
             .header("Accept", "application/json, text/event-stream")
             .header("Content-Type", "application/json")
             .post(body)
+        if (server.authToken.isNotBlank()) builder.header("Authorization", "Bearer " + server.authToken)
         if (!sessionId.isNullOrBlank()) builder.header("Mcp-Session-Id", sessionId)
         if (!protocol.isNullOrBlank()) builder.header("MCP-Protocol-Version", protocol)
         http.newCall(builder.build()).execute().use { response ->

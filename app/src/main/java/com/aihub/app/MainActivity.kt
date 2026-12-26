@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
@@ -54,6 +55,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore) {
     var maxOutputTokens by remember { mutableStateOf("1024") }
     var mcpName by remember { mutableStateOf("") }
     var mcpEndpoint by remember { mutableStateOf("") }
+    var mcpToken by remember { mutableStateOf("") }
     var mcpServers by remember { mutableStateOf(mcpStore.all()) }
     var mcpTools by remember { mutableStateOf(emptyList<McpTool>()) }
     var mcpStatus by remember { mutableStateOf("No MCP server connected") }
@@ -200,14 +202,17 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore) {
                         Text("Connect to Streamable HTTP MCP servers and discover their tools.")
                         OutlinedTextField(value = mcpName, onValueChange = { mcpName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Server name") }, singleLine = true)
                         OutlinedTextField(value = mcpEndpoint, onValueChange = { mcpEndpoint = it }, modifier = Modifier.fillMaxWidth(), label = { Text("MCP endpoint URL") }, placeholder = { Text("http://127.0.0.1:8081/mcp or https://...") }, singleLine = true)
+                        OutlinedTextField(value = mcpToken, onValueChange = { mcpToken = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Bearer token (optional)") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                        Text("Authentication tokens are encrypted on this device with Android Keystore.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         Button(onClick = {
                             val name = mcpName.trim().ifBlank { "MCP Server" }
                             val endpoint = mcpEndpoint.trim()
                             if (endpoint.isBlank()) { mcpStatus = "Enter an MCP endpoint URL"; return@Button }
-                            val server = McpServerConfig(name, endpoint)
+                            val server = McpServerConfig(name, endpoint, mcpToken.trim())
                             mcpStore.add(server)
+                            mcpToken = ""
                             mcpServers = mcpStore.all()
-                            connectMcp(server)
+                            connectMcp(mcpServers.firstOrNull { it.endpoint == endpoint } ?: server)
                         }, enabled = !busy && mcpEndpoint.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
                             Text(if (busy) "Connecting..." else "Save and connect")
                         }

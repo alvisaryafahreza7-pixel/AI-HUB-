@@ -29,18 +29,18 @@ private val httpClient: OkHttpClient by lazy {
         .readTimeout(60, TimeUnit.SECONDS).writeTimeout(20, TimeUnit.SECONDS)
         .callTimeout(70, TimeUnit.SECONDS).build()
 }
-private data class ChatMessage(val role: String, val content: String)
+data class ChatMessage(val role: String, val content: String)
 private data class StreamEvent(val delta: String? = null, val usage: String? = null, val error: String? = null, val done: Boolean = false)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { HubScreen(SecretStore(this), McpServerStore(this)) }
+        setContent { HubScreen(SecretStore(this), McpServerStore(this), ChatHistoryStore(this)) }
     }
 }
 
 @Composable
-private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore) {
+private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore: ChatHistoryStore) {
     val scope = rememberCoroutineScope()
     var apiKey by remember { mutableStateOf(secrets.read()) }
     var status by remember { mutableStateOf("Not tested") }
@@ -48,10 +48,11 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore) {
     var page by remember { mutableStateOf("Overview") }
     var model by remember { mutableStateOf("kilo-auto/efficient") }
     var prompt by remember { mutableStateOf("") }
-    var messages by remember { mutableStateOf(listOf<ChatMessage>()) }
+    var messages by remember { mutableStateOf(emptyList<ChatMessage>()) }
+    var historyLoaded by remember { mutableStateOf(false) }
     var chatStatus by remember { mutableStateOf("Ready") }
     var streamingText by remember { mutableStateOf("") }
-    var tokenStatus by remember { mutableStateOf("Token usage is estimated locally until provider usage is available.") }
+    var tokenStatus by remember { mutableStateOf("Full chat archive is stored on this device.") }
     var maxOutputTokens by remember { mutableStateOf("1024") }
     var mcpName by remember { mutableStateOf("") }
     var mcpEndpoint by remember { mutableStateOf("") }
@@ -65,6 +66,11 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore) {
     var selectedMcpTool by remember { mutableStateOf("") }
     var toolArguments by remember { mutableStateOf("{}") }
     var toolCallResult by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        messages = withContext(Dispatchers.IO) { chatStore.loadAll() }
+        historyLoaded = true
+    }
 
     fun connectMcp(server: McpServerConfig) {
         busy = true
@@ -126,7 +132,9 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore) {
                         OutlinedTextField(value = maxOutputTokens, onValueChange = { value -> maxOutputTokens = value.filter { it.isDigit() }.take(5) }, modifier = Modifier.fillMaxWidth(), label = { Text("Max output tokens (256–8192)") }, singleLine = true)
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                if (messages.isEmpty()) Text("Your conversation will appear here.")
+                                if (!historyLoaded) Text("Loading saved conversation...")
+                                else if (messages.isEmpty()) Text("Your conversation will appear here.")
+                                Text("Full history is saved locally. Only relevant context is sent to the model.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                 messages.forEach { message ->
                                     Text(if (message.role == "user") "YOU" else "AI HUB", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                     Text(message.content)
@@ -146,17 +154,20 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore) {
                             if (model.isBlank() || question.isBlank()) { chatStatus = "Enter a model ID and message"; return@Button }
                             if (question.length > 10000) { chatStatus = "Message is too long. Keep it under 10,000 characters."; return@Button }
                             if (outputLimit == null || outputLimit !in 256..8192) { chatStatus = "Set output tokens between 256 and 8192."; return@Button }
-                            val updatedHistory = trimConversation(messages + ChatMessage("user", question))
+                            val updatedHistory = messages + ChatMessage("user", question)
                             messages = updatedHistory
                             prompt = ""
                             streamingText = ""
                             busy = true
                             chatStatus = "Connecting to Kilo stream..."
-                            tokenStatus = "Estimated input: " + estimateTokens(updatedHistory.joinToString(" ") { it.content }) + " tokens"
+                            tokenStatus = "Preparing a compact context from " + updatedHistory.size + " saved messages..."
                             scope.launch {
                                 val responseText = StringBuilder()
                                 try {
-                                    streamChat(apiKey, model.trim(), updatedHistory, outputLimit).collect { event ->
+                                    withContext(Dispatchers.IO) { chatStore.append("user", question) }
+                                    val selectedContext = ContextBuilder.build(updatedHistory, question, 12000)
+                                    tokenStatus = "Archive: " + updatedHistory.size + " messages • Sent context: about " + estimateTokens(selectedContext.joinToString(" ") { it.content }) + " tokens"
+                                    streamChat(apiKey, model.trim(), selectedContext, outputLimit).collect { event ->
                                         if (event.delta != null) {
                                             responseText.append(event.delta)
                                             streamingText = responseText.toString()
@@ -168,12 +179,16 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore) {
                                     }
                                     if (responseText.isNotEmpty()) {
                                         messages = messages + ChatMessage("assistant", responseText.toString())
+                                        withContext(Dispatchers.IO) { chatStore.append("assistant", responseText.toString()) }
                                         tokenStatus = tokenStatus + " • Estimated output: " + estimateTokens(responseText.toString()) + " tokens"
                                     }
                                     if (responseText.isEmpty() && chatStatus == "Stream finished") chatStatus = "Kilo returned no text."
                                 } catch (e: Exception) {
                                     chatStatus = "Stream failed: " + (e.message ?: "network error")
-                                    if (responseText.isNotEmpty()) messages = messages + ChatMessage("assistant", responseText.toString())
+                                    if (responseText.isNotEmpty()) {
+                                        messages = messages + ChatMessage("assistant", responseText.toString())
+                                        withContext(Dispatchers.IO) { chatStore.append("assistant", responseText.toString()) }
+                                    }
                                 }
                                 streamingText = ""
                                 busy = false
@@ -183,7 +198,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore) {
                         }
                         Text(chatStatus, color = MaterialTheme.colorScheme.secondary)
                         Text(tokenStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                        Text("Token Saver keeps at most 20 recent messages and about 6,000 estimated input tokens. No automatic retry is performed.")
+                        Text("Unlimited local history • Smart context selection • Approximate 12,000-token context budget. Old messages remain saved and can be retrieved by relevance. No automatic retry is performed.")
                     }
                     "Providers" -> {
                         Text("Kilo AI Gateway", style = MaterialTheme.typography.titleMedium)
@@ -324,12 +339,6 @@ private fun testKilo(key: String): String = try {
         }
     }
 } catch (e: Exception) { "Connection failed: " + (e.message ?: "network error") }
-
-private fun trimConversation(input: List<ChatMessage>): List<ChatMessage> {
-    val result = input.takeLast(20).toMutableList()
-    while (result.size > 1 && result.sumOf { it.content.length } > 24000) result.removeAt(0)
-    return result
-}
 
 private fun estimateTokens(text: String): Int = (text.length + 3) / 4
 

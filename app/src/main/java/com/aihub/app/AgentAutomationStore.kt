@@ -12,13 +12,16 @@ data class AgentTaskRecord(val id: Long, val title: String, val details: String,
 object AgentTaskPolicy {
     fun allowedTransitions(status: String): Set<String> = when (status) {
         "Draft" -> setOf("Approved", "Cancelled")
-        "Approved" -> setOf("Completed", "Cancelled")
+        "Approved" -> setOf("In progress", "Cancelled")
+        "In progress" -> setOf("Completed", "Blocked", "Failed", "Cancelled")
+        "Blocked" -> setOf("In progress", "Cancelled")
+        "Failed" -> setOf("Approved", "Cancelled")
         else -> emptySet()
     }
     fun canTransition(from: String, to: String): Boolean = to in allowedTransitions(from)
 }
 
-class AgentAutomationStore(context: Context) : SQLiteOpenHelper(context.applicationContext, "aihub_agents_automation.db", null, 2) {
+class AgentAutomationStore(context: Context) : SQLiteOpenHelper(context.applicationContext, "aihub_agents_automation.db", null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE automations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE skills (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL, permission TEXT NOT NULL, enabled INTEGER NOT NULL)")

@@ -315,7 +315,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                             Triple("Cloudflare Workers", "Serverless APIs, webhooks, and lightweight compute", "Needs Cloudflare account and scoped API token"),
                             Triple("Google Cloud Run", "Containerized backend and batch workloads", "Needs Google Cloud project and credentials"),
                             Triple("AWS", "Compute, object storage, and managed databases", "Needs AWS account and scoped credentials"),
-                            Triple("GitHub Actions", "Remote builds, tests, and deployment workflows", "GitHub connection available separately; workflow dispatch adapter pending"),
+                            Triple("GitHub Actions", "Remote builds, tests, and deployment workflows", "On-demand workflow dispatch and one-shot run status lookup implemented"),
                             Triple("Cloud Storage", "Drive, OneDrive, Dropbox, and object storage", "Provider-specific OAuth/API connection required"),
                             Triple("Cloud Database", "Supabase, Firebase, and managed SQL/NoSQL", "Provider-specific project and credentials required"),
                             Triple("AI Cloud Gateway", "Multiple OpenAI-compatible model providers and fallback", "Uses configured provider credentials"),
@@ -341,6 +341,8 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         var githubBranch by remember { mutableStateOf("main") }
                         var githubDispatchStatus by remember { mutableStateOf("No remote workflow dispatched from this screen yet.") }
                         var confirmGithubDispatch by remember { mutableStateOf(false) }
+                        var githubRunStatus by remember { mutableStateOf<GitHubWorkflowRun?>(null) }
+                        var githubRunLookupStatus by remember { mutableStateOf("Run status has not been checked yet.") }
                         Text("Provider registry: ${CloudProviderRegistry.providers.size} provider profiles across OAuth apps, compute, CI/CD, storage, databases, AI, and MCP.")
                         OutlinedTextField(
                             value = cloudProviderId,
@@ -384,6 +386,34 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Review and dispatch Android CI / debug APK build") }
                         Text(githubDispatchStatus, style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(
+                            onClick = {
+                                githubRunLookupStatus = "Checking the latest GitHub Actions run..."
+                                scope.launch {
+                                    githubRunLookupStatus = withContext(Dispatchers.IO) {
+                                        try {
+                                            val token = cloudVault.get("github_actions")
+                                                ?: error("Save a GitHub token under provider ID github_actions first.")
+                                            val run = GitHubActionsRunStatusClient().latestRun(githubRepository, "android-ci.yml", githubBranch, token)
+                                            githubRunStatus = run
+                                            if (run == null) "No workflow run found for this branch yet."
+                                            else "Latest run #${run.id} • ${run.displayState()} • ${run.createdAt}"
+                                        } catch (e: Exception) {
+                                            githubRunStatus = null
+                                            "Run lookup failed: " + (e.message ?: "unknown error")
+                                        }
+                                    }
+                                }
+                            },
+                            enabled = cloudVault.isConnected("github_actions") && GitHubActionsPolicy.mayDispatch(githubRepository, "android-ci.yml", githubBranch, true),
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Check latest workflow run status") }
+                        Text(githubRunLookupStatus, style = MaterialTheme.typography.bodySmall)
+                        githubRunStatus?.let { run ->
+                            TextButton(onClick = {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(run.htmlUrl)))
+                            }) { Text("Open GitHub run #${run.id} (${run.displayState()})") }
+                        }
                         if (confirmGithubDispatch) {
                             AlertDialog(
                                 onDismissRequest = { confirmGithubDispatch = false },

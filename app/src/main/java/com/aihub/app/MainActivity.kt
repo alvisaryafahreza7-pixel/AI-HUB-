@@ -90,6 +90,8 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var automationDescription by remember { mutableStateOf("") }
     var browserAddress by remember { mutableStateOf("https://") }
     var browserStatus by remember { mutableStateOf("Ready to open a web page in your installed browser.") }
+    var integrationSnapshot by remember { mutableStateOf<SystemIntegrationSnapshot?>(null) }
+    var integrationStatus by remember { mutableStateOf("Not checked yet") }
     var voiceTranscript by remember { mutableStateOf("") }
     var voiceStatus by remember { mutableStateOf("Voice input uses the Android speech recognition service.") }
     var ttsReady by remember { mutableStateOf(false) }
@@ -148,10 +150,10 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     MaterialTheme(colorScheme = darkColorScheme()) {
         Scaffold(bottomBar = {
             NavigationBar {
-                listOf("Overview", "Chat", "Providers", "MCP", "Commander", "Memory", "Agents", "Skills", "Automation").forEach { item ->
+                listOf("Overview", "Chat", "Providers", "MCP", "Commander", "Memory", "Agents", "Skills", "Automation", "Integrations").forEach { item ->
                     NavigationBarItem(
                         selected = page == item, onClick = { page = item },
-                        icon = { Text(when(item) { "Overview" -> "⌂"; "Chat" -> "◉"; "Providers" -> "⚡"; "MCP" -> "⬡"; "Memory" -> "▤"; "Agents" -> "◈"; "Skills" -> "✦"; "Automation" -> "⏱"; else -> "◎" }) },
+                        icon = { Text(when(item) { "Overview" -> "⌂"; "Chat" -> "◉"; "Providers" -> "⚡"; "MCP" -> "⬡"; "Memory" -> "▤"; "Agents" -> "◈"; "Skills" -> "✦"; "Automation" -> "⏱"; "Integrations" -> "⌘"; else -> "◎" }) },
                         label = { Text(item) }
                     )
                 }
@@ -207,6 +209,51 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         HorizontalDivider()
                         Text("Android integration status", style = MaterialTheme.typography.titleSmall)
                         Text("Available now: Android intents for opening web pages and sharing text. Shizuku, device-owner controls, file access, and cross-app automation still require separate adapters, permissions, and device testing.")
+                    }
+                    "Integrations" -> {
+                        Text("Android system integrations", style = MaterialTheme.typography.titleMedium)
+                        Text("Connection and permission status only. Privileged actions remain unavailable until separately reviewed and explicitly approved.")
+                        Button(onClick = {
+                            integrationStatus = "Checking installed services..."
+                            scope.launch {
+                                try {
+                                    integrationSnapshot = withContext(Dispatchers.IO) { SystemIntegrationBridge.inspect(context) }
+                                    integrationStatus = "Status refreshed."
+                                } catch (e: Exception) {
+                                    integrationStatus = "Status check failed: " + (e.message ?: "unknown error")
+                                }
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Refresh integration status") }
+                        Text(integrationStatus, color = MaterialTheme.colorScheme.secondary)
+                        val snapshot = integrationSnapshot
+                        if (snapshot == null) {
+                            Text("Tap Refresh to inspect Shizuku, Dhizuku, Termux, AndroidHarness and Device Owner status.")
+                        } else {
+                            IntegrationStatusCard("Shizuku", snapshot.shizukuInstalled, snapshot.shizukuBinderAlive,
+                                if (snapshot.shizukuBinderAlive) "Binder available • UID ${snapshot.shizukuUid ?: "unknown"} • App permission ${if (snapshot.shizukuPermissionGranted) "granted" else "not granted"}" else "Installed: ${snapshot.shizukuInstalled}. Start its service to connect.")
+                            IntegrationStatusCard("Dhizuku", snapshot.dhizukuInstalled, snapshot.dhizukuConnected,
+                                if (snapshot.dhizukuConnected) "Service connected • Permission ${if (snapshot.dhizukuPermissionGranted) "granted" else "not granted"}" else "Installed: ${snapshot.dhizukuInstalled}. Device Owner delegation is not connected.")
+                            IntegrationStatusCard("Termux", snapshot.termuxInstalled, snapshot.termuxInstalled,
+                                if (snapshot.termuxInstalled) "Installed. Command bridge is not enabled in this build." else "Not detected.")
+                            IntegrationStatusCard("AndroidHarness", snapshot.androidHarnessInstalled, snapshot.androidHarnessInstalled,
+                                if (snapshot.androidHarnessInstalled) "Installed. Existing Harness service remains separately managed." else "Not detected.")
+                            IntegrationStatusCard("Device Policy Manager", snapshot.deviceOwnerPackage != null || snapshot.thisAppIsDeviceOwner,
+                                snapshot.deviceOwnerPackage != null || snapshot.thisAppIsDeviceOwner,
+                                when {
+                                    snapshot.thisAppIsDeviceOwner -> "AI HUB itself is Device Owner."
+                                    snapshot.deviceOwnerPackage != null -> "Active owner: ${snapshot.deviceOwnerPackage}"
+                                    else -> "No Device Owner detected for the current user."
+                                })
+                            Text("Android API: ${snapshot.sdkInt}", style = MaterialTheme.typography.bodySmall)
+                            HorizontalDivider()
+                            Text("Open companion apps", style = MaterialTheme.typography.titleSmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { SystemIntegrationBridge.openPackage(context, "moe.shizuku.privileged.api") }) { Text("Shizuku") }
+                                OutlinedButton(onClick = { SystemIntegrationBridge.openPackage(context, "com.rosan.dhizuku") }) { Text("Dhizuku") }
+                                OutlinedButton(onClick = { SystemIntegrationBridge.openPackage(context, "com.termux") }) { Text("Termux") }
+                            }
+                        }
+                        Text("Termux command execution, Shizuku shell/UserService, Dhizuku delegated DPM operations, and third-party app adapters are separate integration steps. This screen does not run shell commands or change device policies.")
                     }
                     "Voice" -> {
                         Text("Voice Assistant", style = MaterialTheme.typography.titleMedium)

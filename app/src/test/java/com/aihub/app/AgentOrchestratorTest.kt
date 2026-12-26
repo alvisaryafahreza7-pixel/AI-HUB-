@@ -11,9 +11,11 @@ class AgentOrchestratorTest {
     }
     @Test
     fun registryListsMainAgentAndSixExternalCandidatesWithoutClaimingConnections() {
-        assertTrue(AgentOrchestrator.defaultProfiles.size == 7)
-        assertTrue(AgentOrchestrator.defaultProfiles.first().id == "main")
-        assertTrue(AgentOrchestrator.defaultProfiles.filter { it.id != "main" }.all {
+        assertTrue(AgentOrchestrator.defaultProfiles.size == 8)
+        assertTrue(AgentOrchestrator.defaultProfiles.first().id == "chatgpt-commander")
+        assertTrue(AgentOrchestrator.defaultProfiles.first().status == "External — not linked")
+        assertTrue(AgentOrchestrator.defaultProfiles[1].id == "main")
+        assertTrue(AgentOrchestrator.defaultProfiles.filter { it.id != "main" && it.id != "chatgpt-commander" }.all {
             it.status == "Not connected" || it.status == "Unverified"
         })
     }

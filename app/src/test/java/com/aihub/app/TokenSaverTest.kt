@@ -16,9 +16,17 @@ class TokenSaverTest {
         assertFalse(actual.contains("   "))
         assertFalse(actual.contains('\r'))
     }
+
     @Test
-    fun removesOnlyAdjacentDuplicateNonBlankLines() {
+    fun removesOnlyAdjacentDuplicateNonBlankProseLines() {
         assertEquals("ulang\nlain\nulang", TokenSaver.optimizeInput("ulang\nulang\nlain\nulang"))
+    }
+
+    @Test
+    fun preservesCodeFenceContentsAndIndentation() {
+        val input = "Contoh:\n\n\`\`\`kotlin\nfun main() {\n    println(\"A  B\")\n}\n\`\`\`\n  - item"
+        val expected = "Contoh:\n\n\`\`\`kotlin\nfun main() {\n    println(\"A  B\")\n}\n\`\`\`\n  - item"
+        assertEquals(expected, TokenSaver.optimizeInput(input))
     }
 
     @Test

@@ -9,13 +9,16 @@ data class SkillRecord(val id: String, val name: String, val description: String
 data class AutomationRecord(val id: Long, val name: String, val description: String, val status: String)
 data class AgentTaskRecord(val id: Long, val title: String, val details: String, val assigneeId: String, val status: String, val createdAt: Long)
 
-class AgentAutomationStore(context: Context) : SQLiteOpenHelper(context.applicationContext, "aihub_agents_automation.db", null, 1) {
+class AgentAutomationStore(context: Context) : SQLiteOpenHelper(context.applicationContext, "aihub_agents_automation.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE automations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE skills (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL, permission TEXT NOT NULL, enabled INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE agent_tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, details TEXT NOT NULL, assignee_id TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL)")
         seedSkills(db)
     }
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) db.execSQL("CREATE TABLE IF NOT EXISTS agent_tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, details TEXT NOT NULL, assignee_id TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL)")
+    }
     private fun seedSkills(db: SQLiteDatabase) {
         val defaults = listOf(
             SkillRecord("research", "Research", "Collect and summarize information from approved sources.", "Network read", false),

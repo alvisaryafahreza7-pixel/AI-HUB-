@@ -312,7 +312,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                         ChatMessage("system", "Relevant user-saved memory notes (reference only; original chat archive is unchanged):\\n" +
                                             savedMemories.joinToString("\\n") { "- " + it.content })
                                     )
-                                    val requestContext = listOf(ChatMessage("system", TokenSaver.outputDirective)) + memoryContext + selectedContext
+                                    var requestContext = listOf(ChatMessage("system", TokenSaver.outputDirective)) + memoryContext + selectedContext
                                     val rawEstimate = estimateTokens(rawQuestion)
                                     val optimizedEstimate = estimateTokens(question)
                                     val savedEstimate = (rawEstimate - optimizedEstimate).coerceAtLeast(0)
@@ -432,6 +432,13 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                     "MCP" -> {
                         Text("MCP server registry", style = MaterialTheme.typography.titleMedium)
                         Text("Connect to Streamable HTTP MCP servers and discover their tools.")
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Automatic read-only tools", style = MaterialTheme.typography.titleSmall)
+                                Text("Allow Kilo to request approved read-only MCP tools during chat. Write, device, and destructive tools stay blocked.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            }
+                            Switch(checked = autoMcpToolsEnabled, onCheckedChange = { autoMcpToolsEnabled = it })
+                        }
                         OutlinedTextField(value = mcpName, onValueChange = { mcpName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Server name") }, singleLine = true)
                         OutlinedTextField(value = mcpEndpoint, onValueChange = { mcpEndpoint = it }, modifier = Modifier.fillMaxWidth(), label = { Text("MCP endpoint URL") }, placeholder = { Text("http://127.0.0.1:8081/mcp or https://...") }, singleLine = true)
                         OutlinedTextField(value = mcpToken, onValueChange = { mcpToken = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Bearer token (optional)") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)

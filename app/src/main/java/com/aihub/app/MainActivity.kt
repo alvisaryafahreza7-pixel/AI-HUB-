@@ -277,7 +277,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 when (rawQuestion.substringBefore(" ").lowercase()) {
                                     "/help" -> chatStatus = "Commands: /compact, /usage, /saver, /help."
                                     "/usage" -> chatStatus = "Local archive: " + messages.size + " messages • Approximate archive tokens: " + estimateTokens(messages.joinToString(" ") { it.content })
-                                    "/saver" -> chatStatus = "Input cleanup: enabled • Context selection: enabled • Output efficiency guidance: enabled • Automatic MCP tool calling: not enabled yet."
+                                    "/saver" -> chatStatus = "Input cleanup: enabled • Context selection: enabled • Output efficiency guidance: enabled • Automatic MCP read-only tools: " + if (autoMcpToolsEnabled && McpToolPolicy.eligibleTools(mcpTools).isNotEmpty()) "enabled for " + McpToolPolicy.eligibleTools(mcpTools).size + " approved tools" else "disabled or no eligible connected tools."
                                     "/compact" -> {
                                         val compacted = ContextBuilder.build(messages, messages.lastOrNull { it.role == "user" }?.content.orEmpty(), 12000)
                                         chatStatus = "Context preview: " + compacted.size + " messages • about " + estimateTokens(compacted.joinToString(" ") { it.content }) + " tokens. Original history remains unchanged."
@@ -309,8 +309,8 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                     val selectedContext = ContextBuilder.build(requestHistory, question, 12000)
                                     val savedMemories = withContext(Dispatchers.IO) { workspaceStore.relevantMemories(question, 5) }
                                     val memoryContext = if (savedMemories.isEmpty()) emptyList() else listOf(
-                                        ChatMessage("system", "Relevant user-saved memory notes (reference only; original chat archive is unchanged):\\n" +
-                                            savedMemories.joinToString("\\n") { "- " + it.content })
+                                        ChatMessage("system", "Relevant user-saved memory notes (reference only; original chat archive is unchanged):\n" +
+                                            savedMemories.joinToString("\n") { "- " + it.content })
                                     )
                                     var requestContext = listOf(ChatMessage("system", TokenSaver.outputDirective)) + memoryContext + selectedContext
                                     val rawEstimate = estimateTokens(rawQuestion)
@@ -406,7 +406,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         }
                         Text(chatStatus, color = MaterialTheme.colorScheme.secondary)
                         Text(tokenStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                        Text("Token Saver: conservative input cleanup, relevance-based context selection, concise-output guidance. Original user messages remain unchanged in the archive. Commands: /compact, /usage, /saver, /help. MCP calls are currently manual and read-only.")
+                        Text("Token Saver: conservative input cleanup, relevance-based context selection, concise-output guidance, and bounded retry handling. Original user messages remain unchanged in the archive. Commands: /compact, /usage, /saver, /help. Optional automatic MCP calling is limited to approved read-only tools when enabled in the MCP tab.")
                     }
                     "Providers" -> {
                         Text("Kilo AI Gateway", style = MaterialTheme.typography.titleMedium)

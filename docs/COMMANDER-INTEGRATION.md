@@ -27,3 +27,6 @@ ChatGPT's cloud cannot directly call a private Android localhost endpoint. A rea
 
 ## ChatGPT setup
 After a hosted MCP endpoint is implemented and deployed, add it as a custom connector in ChatGPT's connector/developer settings where available. Availability and authentication requirements depend on plan and workspace. No deployed endpoint URL or live ChatGPT-to-device bridge exists yet. Until that bridge is built, ChatGPT can direct development in this repository, but cannot control the installed APK from this conversation.
+
+## Available user-mediated handoff
+The Android app accepts shared plain text through Android's share sheet. A user can share a ChatGPT plan or instruction to AI Hub; the app opens the Commander workspace with the text prefilled for review. Imported text is treated as untrusted input, trimmed and capped at 4,000 characters. It is not approved, parsed as executable commands, or run automatically. This is a manual handoff only, not a live cloud connection or A2A runtime.

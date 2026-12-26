@@ -25,6 +25,10 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import rikka.shizuku.Shizuku
+import com.rosan.dhizuku.api.Dhizuku
+import com.rosan.dhizuku.api.DhizukuRequestPermissionListener
+import android.os.Handler
+import android.os.Looper
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -94,6 +98,8 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var integrationSnapshot by remember { mutableStateOf<SystemIntegrationSnapshot?>(null) }
     var integrationStatus by remember { mutableStateOf("Not checked yet") }
     var shizukuPermissionStatus by remember { mutableStateOf("Permission not requested") }
+    var dhizukuPermissionStatus by remember { mutableStateOf("Permission not requested") }
+    var dhizukuScopesStatus by remember { mutableStateOf("Delegated scopes have not been read.") }
     var termuxCommandStatus by remember { mutableStateOf("No Termux command has been run.") }
     val shizukuPermissionListener = remember {
         Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
@@ -105,6 +111,19 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     DisposableEffect(shizukuPermissionListener) {
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
         onDispose { Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener) }
+    }
+    val dhizukuPermissionListener = remember {
+        object : DhizukuRequestPermissionListener() {
+            override fun onRequestPermission(grantResult: Int) {
+                Handler(Looper.getMainLooper()).post {
+                    dhizukuPermissionStatus = if (grantResult == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        "Dhizuku permission granted. Refresh status to verify."
+                    } else {
+                        "Dhizuku permission denied."
+                    }
+                }
+            }
+        }
     }
     var voiceTranscript by remember { mutableStateOf("") }
     var voiceStatus by remember { mutableStateOf("Voice input uses the Android speech recognition service.") }
@@ -266,6 +285,42 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                             ) { Text("Request Shizuku permission") }
                             IntegrationStatusCard("Dhizuku", snapshot.dhizukuInstalled, snapshot.dhizukuConnected,
                                 if (snapshot.dhizukuConnected) "Service connected • Permission ${if (snapshot.dhizukuPermissionGranted) "granted" else "not granted"}" else "Installed: ${snapshot.dhizukuInstalled}. Device Owner delegation is not connected.")
+                            Text(dhizukuPermissionStatus, style = MaterialTheme.typography.bodySmall)
+                            Button(
+                                onClick = {
+                                    try {
+                                        if (!Dhizuku.init(context)) {
+                                            dhizukuPermissionStatus = "Dhizuku service is unavailable. Check its Device Owner setup first."
+                                        } else if (Dhizuku.isPermissionGranted()) {
+                                            dhizukuPermissionStatus = "Dhizuku permission already granted."
+                                        } else {
+                                            dhizukuPermissionStatus = "Waiting for Dhizuku permission approval..."
+                                            Dhizuku.requestPermission(dhizukuPermissionListener)
+                                        }
+                                    } catch (e: Exception) {
+                                        dhizukuPermissionStatus = "Could not request Dhizuku permission: " + (e.message ?: "unknown error")
+                                    }
+                                },
+                                enabled = snapshot.dhizukuInstalled,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Request Dhizuku permission") }
+                            OutlinedButton(
+                                onClick = {
+                                    try {
+                                        if (!Dhizuku.init(context) || !Dhizuku.isPermissionGranted()) {
+                                            dhizukuScopesStatus = "Grant Dhizuku permission before reading delegated scopes."
+                                        } else {
+                                            val scopes = Dhizuku.getDelegatedScopes()
+                                            dhizukuScopesStatus = if (scopes.isNullOrEmpty()) "No delegated scopes are currently granted." else scopes.joinToString(separator = " | ")
+                                        }
+                                    } catch (e: Exception) {
+                                        dhizukuScopesStatus = "Could not read delegated scopes: " + (e.message ?: "unknown error")
+                                    }
+                                },
+                                enabled = snapshot.dhizukuConnected,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Read delegated DPM scopes") }
+                            Text(dhizukuScopesStatus, style = MaterialTheme.typography.bodySmall)
                             IntegrationStatusCard("Termux", snapshot.termuxInstalled, snapshot.termuxInstalled,
                                 if (snapshot.termuxInstalled) "Installed. Command bridge is not enabled in this build." else "Not detected.")
                             Text("Termux diagnostic: runs only the fixed, read-only `id` command in a visible Termux session. No arbitrary command input is accepted.", style = MaterialTheme.typography.bodySmall)

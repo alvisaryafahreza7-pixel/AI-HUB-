@@ -27,6 +27,8 @@ class WorkspaceStore(context: Context) : SQLiteOpenHelper(context.applicationCon
         return result
     }
     fun deleteMemory(id: Long) { writableDatabase.delete("memories", "id=?", arrayOf(id.toString())) }
+    fun relevantMemories(query: String, limit: Int = 5): List<MemoryItem> =
+        MemoryRanker.rank(memories(), query, limit)
     fun savePlan(goal: String, steps: String) {
         writableDatabase.execSQL("INSERT INTO commander_plans(goal, steps, status, created_at) VALUES(?, ?, 'Draft', ?)", arrayOf(goal, steps, System.currentTimeMillis()))
     }

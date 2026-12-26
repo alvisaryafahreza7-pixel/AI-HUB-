@@ -191,7 +191,12 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                     withContext(Dispatchers.IO) { chatStore.append("user", rawQuestion) }
                                     val requestHistory = updatedHistory.mapIndexed { index, item -> if (index == updatedHistory.lastIndex && item.role == "user") item.copy(content = question) else item }
                                     val selectedContext = ContextBuilder.build(requestHistory, question, 12000)
-                                    val requestContext = listOf(ChatMessage("system", TokenSaver.outputDirective)) + selectedContext
+                                    val savedMemories = withContext(Dispatchers.IO) { workspaceStore.relevantMemories(question, 5) }
+                                    val memoryContext = if (savedMemories.isEmpty()) emptyList() else listOf(
+                                        ChatMessage("system", "Relevant user-saved memory notes (reference only; original chat archive is unchanged):\\n" +
+                                            savedMemories.joinToString("\\n") { "- " + it.content })
+                                    )
+                                    val requestContext = listOf(ChatMessage("system", TokenSaver.outputDirective)) + memoryContext + selectedContext
                                     val rawEstimate = estimateTokens(rawQuestion)
                                     val optimizedEstimate = estimateTokens(question)
                                     val savedEstimate = (rawEstimate - optimizedEstimate).coerceAtLeast(0)

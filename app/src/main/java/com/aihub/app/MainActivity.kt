@@ -829,10 +829,10 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                         totalToolCalls < McpToolPolicy.MAX_TOTAL_CALLS_PER_TURN
                                     ) {
                                         toolRound++
-                                        val remainingCalls = McpToolPolicy.MAX_TOTAL_CALLS_PER_TURN - totalToolCalls
-                                        val boundedCalls = requestedToolCalls.take(
-                                            minOf(McpToolPolicy.MAX_CALLS_PER_TURN, remainingCalls)
+                                        val allowedCalls = McpToolPolicy.allowedCallsForRound(
+                                            requestedToolCalls.size, totalToolCalls
                                         )
+                                        val boundedCalls = requestedToolCalls.take(allowedCalls)
                                         if (boundedCalls.isEmpty()) break
 
                                         val assistantCalls = JSONArray()

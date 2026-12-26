@@ -256,17 +256,35 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         }
                     }
                     "Overview" -> {
-                        Card { Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Your AI workspace", style = MaterialTheme.typography.titleLarge)
-                            Text("You are the Main Agent. AI Hub executes only actions you authorize.")
-                            Text("Kilo provider: " + status)
-                            Text("Chat: " + if (apiKey.isBlank()) "Needs API key" else "Ready to configure")
-                        } }
-                        Text("Connect Kilo, then open Chat to send a real request.")
-                        Button(onClick = { page = "Providers" }, modifier = Modifier.fillMaxWidth()) { Text("Configure provider") }
-                        OutlinedButton(onClick = { page = "Chat" }, modifier = Modifier.fillMaxWidth()) { Text("Open AI Chat") }
-                        OutlinedButton(onClick = { page = "Browser" }, modifier = Modifier.fillMaxWidth()) { Text("Open Browser & Android tools") }
-                        OutlinedButton(onClick = { page = "Voice" }, modifier = Modifier.fillMaxWidth()) { Text("Open Voice Assistant") }
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Your AI workspace", style = MaterialTheme.typography.titleLarge)
+                                Text("One command center for AI, agents, Android integrations, and cloud tools.")
+                                Text("Main Agent • Approval-first execution", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                Text("Provider: " + if (apiKey.isBlank()) "API key required" else status)
+                                Text("MCP: " + if (connectedMcpServer.isBlank()) "Not connected" else mcpTools.size.toString() + " tools discovered")
+                            }
+                        }
+                        Text("Workspace snapshot", style = MaterialTheme.typography.titleMedium)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Card(Modifier.weight(1f)) { Column(Modifier.padding(12.dp)) {
+                                Text(agentRecords.size.toString(), style = MaterialTheme.typography.headlineMedium)
+                                Text("Agent profiles", style = MaterialTheme.typography.bodySmall)
+                            } }
+                            Card(Modifier.weight(1f)) { Column(Modifier.padding(12.dp)) {
+                                Text(skillRecords.size.toString(), style = MaterialTheme.typography.headlineMedium)
+                                Text("Skills", style = MaterialTheme.typography.bodySmall)
+                            } }
+                            Card(Modifier.weight(1f)) { Column(Modifier.padding(12.dp)) {
+                                Text(automationRecords.size.toString(), style = MaterialTheme.typography.headlineMedium)
+                                Text("Automations", style = MaterialTheme.typography.bodySmall)
+                            } }
+                        }
+                        Text("Quick actions", style = MaterialTheme.typography.titleMedium)
+                        Button(onClick = { page = "Chat" }, modifier = Modifier.fillMaxWidth()) { Text("Start AI Chat") }
+                        OutlinedButton(onClick = { page = "Agents" }, modifier = Modifier.fillMaxWidth()) { Text("Open Agent Command Center") }
+                        OutlinedButton(onClick = { page = "Providers" }, modifier = Modifier.fillMaxWidth()) { Text("Configure AI provider") }
+                        OutlinedButton(onClick = { page = "Tools" }, modifier = Modifier.fillMaxWidth()) { Text("Explore tools & integrations") }
                     }
                     "Browser" -> {
                         Text("Android & Browser Integration", style = MaterialTheme.typography.titleMedium)
@@ -1003,14 +1021,22 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         Text("External Commander bridge: Not connected. This workspace does not claim that this ChatGPT session is embedded in the app.")
                     }
                     "Agents" -> {
-                        Text("Agent & A2A Orchestration", style = MaterialTheme.typography.titleMedium)
-                        Text("Main Agent owns the workflow. Specialist agents are currently local profiles; remote A2A transport and autonomous execution are not enabled yet.")
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Agent Command Center", style = MaterialTheme.typography.titleLarge)
+                                Text("The Main Agent coordinates the workspace. Specialist profiles are available as planning roles; remote A2A execution is not enabled yet.")
+                                Text(agentRecords.size.toString() + " local profiles • Approval-first policy", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                Button(onClick = { page = "Commander" }, modifier = Modifier.fillMaxWidth()) { Text("Create and review a task plan") }
+                                OutlinedButton(onClick = { page = "Chat" }, modifier = Modifier.fillMaxWidth()) { Text("Open Main Agent chat") }
+                            }
+                        }
+                        Text("Available agent profiles", style = MaterialTheme.typography.titleMedium)
                         agentRecords.forEach { agent ->
                             Card(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(agent.name, style = MaterialTheme.typography.titleSmall)
-                                    Text(agent.role)
-                                    Text("Status: " + agent.status, style = MaterialTheme.typography.labelSmall)
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Text(agent.name, style = MaterialTheme.typography.titleMedium)
+                                    Text(agent.role, style = MaterialTheme.typography.bodyMedium)
+                                    Text("Status: " + agent.status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                                 }
                             }
                         }

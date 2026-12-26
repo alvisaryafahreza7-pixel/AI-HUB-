@@ -35,12 +35,12 @@ private data class StreamEvent(val delta: String? = null, val usage: String? = n
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { HubScreen(SecretStore(this), McpServerStore(this), ChatHistoryStore(this)) }
+        setContent { HubScreen(SecretStore(this), McpServerStore(this), ChatHistoryStore(this), WorkspaceStore(this)) }
     }
 }
 
 @Composable
-private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore: ChatHistoryStore) {
+private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore: ChatHistoryStore, workspaceStore: WorkspaceStore) {
     val scope = rememberCoroutineScope()
     var apiKey by remember { mutableStateOf(secrets.read()) }
     var status by remember { mutableStateOf("Not tested") }
@@ -66,10 +66,18 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var selectedMcpTool by remember { mutableStateOf("") }
     var toolArguments by remember { mutableStateOf("{}") }
     var toolCallResult by remember { mutableStateOf("") }
+    var memoryDraft by remember { mutableStateOf("") }
+    var memoryQuery by remember { mutableStateOf("") }
+    var memoryItems by remember { mutableStateOf(emptyList<MemoryItem>()) }
+    var commanderGoal by remember { mutableStateOf("") }
+    var commanderPlanText by remember { mutableStateOf("") }
+    var commanderPlans by remember { mutableStateOf(emptyList<CommanderPlan>()) }
 
     LaunchedEffect(Unit) {
         messages = withContext(Dispatchers.IO) { chatStore.loadAll() }
         historyLoaded = true
+        memoryItems = withContext(Dispatchers.IO) { workspaceStore.memories() }
+        commanderPlans = withContext(Dispatchers.IO) { workspaceStore.plans() }
     }
 
     fun connectMcp(server: McpServerConfig) {
@@ -98,10 +106,10 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     MaterialTheme(colorScheme = darkColorScheme()) {
         Scaffold(bottomBar = {
             NavigationBar {
-                listOf("Overview", "Chat", "Providers", "MCP", "Commander").forEach { item ->
+                listOf("Overview", "Chat", "Providers", "MCP", "Commander", "Memory").forEach { item ->
                     NavigationBarItem(
                         selected = page == item, onClick = { page = item },
-                        icon = { Text(when(item) { "Overview" -> "⌂"; "Chat" -> "◉"; "Providers" -> "⚡"; "MCP" -> "⬡"; else -> "◎" }) },
+                        icon = { Text(when(item) { "Overview" -> "⌂"; "Chat" -> "◉"; "Providers" -> "⚡"; "MCP" -> "⬡"; "Memory" -> "▤"; else -> "◎" }) },
                         label = { Text(item) }
                     )
                 }
@@ -337,11 +345,90 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         }
                         Text("Only tools marked read-only by the server and matching AI Hub's limited name allowlist can be called. Other tools remain disabled.")
                     }
-                    else -> {
-                        Text("ChatGPT Commander is an external controller connected through a secured HTTPS MCP bridge.")
-                        Text("Bridge status: Not connected")
-                        Text("No public bridge or pairing secret is configured yet.")
+                    "Commander" -> {
+                        Text("Commander workspace", style = MaterialTheme.typography.titleMedium)
+                        Text("You remain the Main Agent. Create a task brief, review its steps, then approve the plan. Approval records intent only; it does not execute device actions.")
+                        OutlinedTextField(value = commanderGoal, onValueChange = { commanderGoal = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Task goal") }, minLines = 2, maxLines = 4)
+                        Button(onClick = {
+                            val goal = commanderGoal.trim()
+                            if (goal.isBlank()) return@Button
+                            commanderPlanText = CommanderPlanner.draft(goal)
+                        }, enabled = commanderGoal.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Draft task plan") }
+                        if (commanderPlanText.isNotBlank()) {
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Plan preview", style = MaterialTheme.typography.titleMedium)
+                                    Text(commanderPlanText)
+                                    Button(onClick = {
+                                        val goal = commanderGoal.trim()
+                                        val plan = commanderPlanText
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) { workspaceStore.savePlan(goal, plan) }
+                                            commanderPlans = withContext(Dispatchers.IO) { workspaceStore.plans() }
+                                            commanderGoal = ""
+                                            commanderPlanText = ""
+                                        }
+                                    }, modifier = Modifier.fillMaxWidth()) { Text("Save draft") }
+                                }
+                            }
+                        }
+                        Text("Saved plans", style = MaterialTheme.typography.titleMedium)
+                        if (commanderPlans.isEmpty()) Text("No task plans saved.")
+                        commanderPlans.forEach { plan ->
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(plan.goal, style = MaterialTheme.typography.titleSmall)
+                                    Text(plan.steps)
+                                    Text("Status: " + plan.status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                    if (plan.status == "Draft") {
+                                        OutlinedButton(onClick = {
+                                            scope.launch {
+                                                withContext(Dispatchers.IO) { workspaceStore.updatePlanStatus(plan.id, "Approved — awaiting execution integration") }
+                                                commanderPlans = withContext(Dispatchers.IO) { workspaceStore.plans() }
+                                            }
+                                        }) { Text("Approve plan") }
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalDivider()
+                        Text("External Commander bridge: Not connected. This workspace does not claim that this ChatGPT session is embedded in the app.")
                     }
+                    "Memory" -> {
+                        Text("Persistent Memory & Knowledge", style = MaterialTheme.typography.titleMedium)
+                        Text("Save useful facts or project notes. Original chat history remains separate and unchanged.")
+                        OutlinedTextField(value = memoryDraft, onValueChange = { memoryDraft = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Memory or knowledge note") }, minLines = 2, maxLines = 5)
+                        Button(onClick = {
+                            val content = memoryDraft.trim()
+                            if (content.isNotBlank()) {
+                                scope.launch {
+                                    withContext(Dispatchers.IO) { workspaceStore.addMemory(content) }
+                                    memoryItems = withContext(Dispatchers.IO) { workspaceStore.memories(memoryQuery) }
+                                    memoryDraft = ""
+                                }
+                            }
+                        }, enabled = memoryDraft.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Save memory") }
+                        OutlinedTextField(value = memoryQuery, onValueChange = { query ->
+                            memoryQuery = query
+                            scope.launch { memoryItems = withContext(Dispatchers.IO) { workspaceStore.memories(query) } }
+                        }, modifier = Modifier.fillMaxWidth(), label = { Text("Search saved knowledge") }, singleLine = true)
+                        if (memoryItems.isEmpty()) Text("No matching memories. Save a note to start your knowledge store.")
+                        memoryItems.forEach { item ->
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(item.content)
+                                    Text("Saved " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.createdAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                    OutlinedButton(onClick = {
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) { workspaceStore.deleteMemory(item.id) }
+                                            memoryItems = withContext(Dispatchers.IO) { workspaceStore.memories(memoryQuery) }
+                                        }
+                                    }) { Text("Delete note") }
+                                }
+                            }
+                        }
+                    }
+                    else -> Unit
                 }
             }
         }

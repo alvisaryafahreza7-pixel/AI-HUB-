@@ -78,6 +78,6 @@ object ContextBuilder {
         val messageTerms = terms(text)
         if (messageTerms.isEmpty()) return 0
         return queryTerms.count { it in messageTerms } * 3 +
-            queryTerms.sumOf { term -> if (text.lowercase().contains(term)) 1 else 0 }
+            queryTerms.count { term -> text.lowercase().contains(term) }
     }
 }

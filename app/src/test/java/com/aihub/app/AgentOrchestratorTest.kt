@@ -9,4 +9,13 @@ class AgentOrchestratorTest {
         assertTrue(AgentOrchestrator.policySummary.contains("Main Agent"))
         assertTrue(AgentOrchestrator.policySummary.contains("approval"))
     }
+    @Test
+    fun registryListsMainAgentAndSixExternalCandidatesWithoutClaimingConnections() {
+        assertTrue(AgentOrchestrator.defaultProfiles.size == 7)
+        assertTrue(AgentOrchestrator.defaultProfiles.first().id == "main")
+        assertTrue(AgentOrchestrator.defaultProfiles.filter { it.id != "main" }.all {
+            it.status == "Not connected" || it.status == "Unverified"
+        })
+    }
+
 }

@@ -90,6 +90,10 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var commanderPlanText by remember { mutableStateOf("") }
     var commanderPlans by remember { mutableStateOf(emptyList<CommanderPlan>()) }
     var agentRecords by remember { mutableStateOf(emptyList<AgentRecord>()) }
+    var agentTasks by remember { mutableStateOf(emptyList<AgentTaskRecord>()) }
+    var agentTaskTitle by remember { mutableStateOf("") }
+    var agentTaskDetails by remember { mutableStateOf("") }
+    var agentTaskAssignee by remember { mutableStateOf("main") }
     var skillRecords by remember { mutableStateOf(emptyList<SkillRecord>()) }
     var automationRecords by remember { mutableStateOf(emptyList<AutomationRecord>()) }
     var automationName by remember { mutableStateOf("") }
@@ -154,6 +158,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
         memoryItems = withContext(Dispatchers.IO) { workspaceStore.memories() }
         commanderPlans = withContext(Dispatchers.IO) { workspaceStore.plans() }
         agentRecords = AgentOrchestrator.defaultProfiles
+        agentTasks = withContext(Dispatchers.IO) { agentStore.agentTasks() }
         skillRecords = withContext(Dispatchers.IO) { agentStore.skills() }
         automationRecords = withContext(Dispatchers.IO) { agentStore.automations() }
     }
@@ -1028,6 +1033,69 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 Text(agentRecords.size.toString() + " local profiles • Approval-first policy", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                 Button(onClick = { page = "Commander" }, modifier = Modifier.fillMaxWidth()) { Text("Create and review a task plan") }
                                 OutlinedButton(onClick = { page = "Chat" }, modifier = Modifier.fillMaxWidth()) { Text("Open Main Agent chat") }
+                            }
+                        }
+                        Text("Local task board", style = MaterialTheme.typography.titleMedium)
+                        Text("Tasks are stored on this device. Approval records authorization only; marking a task complete is a manual confirmation, not proof of external agent execution.")
+                        OutlinedTextField(value = agentTaskTitle, onValueChange = { agentTaskTitle = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Task title") }, singleLine = true)
+                        OutlinedTextField(value = agentTaskDetails, onValueChange = { agentTaskDetails = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Task brief / expected result") }, minLines = 2, maxLines = 4)
+                        Text("Assign profile", style = MaterialTheme.typography.labelMedium)
+                        agentRecords.forEach { profile ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(profile.name, style = MaterialTheme.typography.bodyMedium)
+                                    Text(profile.status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                }
+                                RadioButton(selected = agentTaskAssignee == profile.id, onClick = { agentTaskAssignee = profile.id })
+                            }
+                        }
+                        Button(onClick = {
+                            val title = agentTaskTitle.trim()
+                            val details = agentTaskDetails.trim()
+                            if (title.isNotBlank()) {
+                                scope.launch {
+                                    withContext(Dispatchers.IO) { agentStore.addAgentTask(title, details, agentTaskAssignee) }
+                                    agentTasks = withContext(Dispatchers.IO) { agentStore.agentTasks() }
+                                    agentTaskTitle = ""
+                                    agentTaskDetails = ""
+                                }
+                            }
+                        }, enabled = agentTaskTitle.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Add task to board") }
+                        if (agentTasks.isEmpty()) Text("No local tasks yet.")
+                        agentTasks.forEach { task ->
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(task.title, style = MaterialTheme.typography.titleSmall)
+                                    Text(task.details.ifBlank { "No additional brief." }, style = MaterialTheme.typography.bodySmall)
+                                    val assignedName = agentRecords.firstOrNull { it.id == task.assigneeId }?.name ?: task.assigneeId
+                                    Text("Assigned: " + assignedName + " • " + task.status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (task.status == "Draft") {
+                                            OutlinedButton(onClick = {
+                                                scope.launch {
+                                                    withContext(Dispatchers.IO) { agentStore.updateAgentTaskStatus(task.id, "Approved") }
+                                                    agentTasks = withContext(Dispatchers.IO) { agentStore.agentTasks() }
+                                                }
+                                            }) { Text("Approve") }
+                                        }
+                                        if (task.status == "Approved") {
+                                            Button(onClick = {
+                                                scope.launch {
+                                                    withContext(Dispatchers.IO) { agentStore.updateAgentTaskStatus(task.id, "Completed") }
+                                                    agentTasks = withContext(Dispatchers.IO) { agentStore.agentTasks() }
+                                                }
+                                            }) { Text("Confirm complete") }
+                                        }
+                                        if (task.status == "Draft" || task.status == "Approved") {
+                                            TextButton(onClick = {
+                                                scope.launch {
+                                                    withContext(Dispatchers.IO) { agentStore.updateAgentTaskStatus(task.id, "Cancelled") }
+                                                    agentTasks = withContext(Dispatchers.IO) { agentStore.agentTasks() }
+                                                }
+                                            }) { Text("Cancel") }
+                                        }
+                                    }
+                                }
                             }
                         }
                         Text("Available agent profiles", style = MaterialTheme.typography.titleMedium)

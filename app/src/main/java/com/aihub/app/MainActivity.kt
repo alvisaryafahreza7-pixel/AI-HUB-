@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
@@ -811,6 +812,8 @@ private fun streamChat(
                 if (!shouldRetry) break
                 retryDelayMillis?.let { kotlinx.coroutines.delay(it) }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             if (activeCall?.isCanceled() != true) {
                 send(StreamEvent(error = "Stream failed: " + (e.message ?: "network error")))

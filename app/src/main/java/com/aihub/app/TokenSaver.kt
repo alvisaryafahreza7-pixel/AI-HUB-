@@ -2,7 +2,7 @@ package com.aihub.app
 
 /** Conservative local token-saving transforms. Original text remains in the archive. */
 object TokenSaver {
-    fun optimizeInput(input: String): String {
+    fun optimizeInput(input: String, removeAdjacentDuplicateLines: Boolean = false): String {
         val normalizedNewlines = input.replace("\r\n", "\n").replace('\r', '\n')
         val output = mutableListOf<String>()
         var inCodeFence = false
@@ -21,7 +21,7 @@ object TokenSaver {
             val indentation = line.takeWhile { it == ' ' || it == '\t' }
             val content = line.drop(indentation.length).replace(Regex("[\\t ]+"), " ").trimEnd()
             val cleaned = indentation + content
-            if (indentation.isEmpty() && output.lastOrNull() == cleaned) continue
+            if (removeAdjacentDuplicateLines && indentation.isEmpty() && output.lastOrNull() == cleaned) continue
             output.add(cleaned)
         }
         val firstContent = output.indexOfFirst { it.isNotBlank() }

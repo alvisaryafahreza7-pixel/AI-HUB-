@@ -18,8 +18,13 @@ class TokenSaverTest {
     }
 
     @Test
-    fun removesOnlyAdjacentDuplicateNonBlankProseLines() {
-        assertEquals("ulang\nlain\nulang", TokenSaver.optimizeInput("ulang\nulang\nlain\nulang"))
+    fun preservesRepeatedLinesByDefault() {
+        assertEquals("ulang\nulang\nlain\nulang", TokenSaver.optimizeInput("ulang\nulang\nlain\nulang"))
+    }
+
+    @Test
+    fun duplicateLineRemovalIsExplicitlyOptIn() {
+        assertEquals("ulang\nlain\nulang", TokenSaver.optimizeInput("ulang\nulang\nlain\nulang", removeAdjacentDuplicateLines = true))
     }
 
     @Test

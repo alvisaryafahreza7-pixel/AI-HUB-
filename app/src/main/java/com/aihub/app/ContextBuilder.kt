@@ -59,7 +59,7 @@ object ContextBuilder {
             val cap = charCaps[index]
             if (cap != null && message.content.length > cap) {
                 // Keep the truncation marker inside the allocated token estimate.
-                val marker = "…\\n"
+                val marker = "…\n"
                 val tailChars = ((cap / 4) - 1).coerceAtLeast(0) * 4
                 val compact = if (tailChars == 0) "…" else marker + message.content.takeLast(tailChars)
                 message.copy(content = compact)

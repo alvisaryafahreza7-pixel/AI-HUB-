@@ -35,9 +35,13 @@ class LauncherActivity : ComponentActivity() {
             var favorites by remember {
                 mutableStateOf(preferences.getStringSet("favorite_packages", emptySet())?.toSet().orEmpty())
             }
-            val filtered = remember(query, apps, favorites) {
+            var recentPackages by remember {
+                mutableStateOf(preferences.getString("recent_packages", "").orEmpty().split("|").filter { it.isNotBlank() }.take(12))
+            }
+            val filtered = remember(query, apps, favorites, recentPackages) {
                 apps.filter { it.label.contains(query, ignoreCase = true) }
                     .sortedWith(compareByDescending<LaunchableApp> { it.packageName in favorites }
+                        .thenBy { recentPackages.indexOf(it.packageName).let { index -> if (index < 0) Int.MAX_VALUE else index } }
                         .thenBy { it.label.lowercase() })
             }
             MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme()) {
@@ -55,10 +59,18 @@ class LauncherActivity : ComponentActivity() {
                             singleLine = true,
                             label = { Text("Search apps") }
                         )
-                        Text(
-                            "${filtered.size} apps • ${favorites.size} favorites",
-                            style = MaterialTheme.typography.labelMedium
-                        )
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(
+                                "${filtered.size} apps • ${favorites.size} favorites • ${recentPackages.size} recent",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                            if (recentPackages.isNotEmpty()) {
+                                TextButton(onClick = {
+                                    recentPackages = emptyList()
+                                    preferences.edit().remove("recent_packages").apply()
+                                }) { Text("Clear recent") }
+                            }
+                        }
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(filtered, key = { it.packageName }) { app ->
                                 Row(
@@ -67,8 +79,13 @@ class LauncherActivity : ComponentActivity() {
                                 ) {
                                     Text(
                                         app.label,
-                                        modifier = Modifier.weight(1f).clickable { openApp(app.packageName) }
-                                            .padding(vertical = 12.dp, horizontal = 8.dp),
+                                        modifier = Modifier.weight(1f).clickable {
+                                            if (openApp(app.packageName)) {
+                                                val updated = (listOf(app.packageName) + recentPackages.filterNot { it == app.packageName }).take(12)
+                                                recentPackages = updated
+                                                preferences.edit().putString("recent_packages", updated.joinToString("|")).apply()
+                                            }
+                                        }.padding(vertical = 12.dp, horizontal = 8.dp),
                                         style = MaterialTheme.typography.bodyLarge
                                     )
                                     TextButton(onClick = {
@@ -101,9 +118,9 @@ class LauncherActivity : ComponentActivity() {
             .sortedBy { it.label.lowercase() }
     }
 
-    private fun openApp(packageName: String) {
-        val launchIntent = packageManager.getLaunchIntentForPackage(packageName) ?: return
+    private fun openApp(packageName: String): Boolean {
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName) ?: return false
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { startActivity(launchIntent) }
+        return runCatching { startActivity(launchIntent); true }.getOrDefault(false)
     }
 }

@@ -7,6 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper
 data class AgentRecord(val id: String, val name: String, val role: String, val status: String)
 data class SkillRecord(val id: String, val name: String, val description: String, val permission: String, val enabled: Boolean)
 data class AutomationRecord(val id: Long, val name: String, val description: String, val status: String)
+data class AgentTaskRecord(val id: Long, val title: String, val details: String, val assigneeId: String, val status: String, val createdAt: Long)
 
 class AgentAutomationStore(context: Context) : SQLiteOpenHelper(context.applicationContext, "aihub_agents_automation.db", null, 1) {
     override fun onCreate(db: SQLiteDatabase) {
@@ -37,6 +38,37 @@ class AgentAutomationStore(context: Context) : SQLiteOpenHelper(context.applicat
     }
     fun setSkillEnabled(id:String, enabled:Boolean) {
         writableDatabase.execSQL("UPDATE skills SET enabled=? WHERE id=?",arrayOf(if(enabled) 1 else 0,id))
+    }
+    fun addAgentTask(title: String, details: String, assigneeId: String): Long {
+        require(title.isNotBlank()) { "Task title is required" }
+        require(AgentOrchestrator.defaultProfiles.any { it.id == assigneeId }) { "Unknown agent profile" }
+        val values = android.content.ContentValues().apply {
+            put("title", title.trim().take(120))
+            put("details", details.trim().take(4000))
+            put("assignee_id", assigneeId)
+            put("status", "Draft")
+            put("created_at", System.currentTimeMillis())
+        }
+        return writableDatabase.insertOrThrow("agent_tasks", null, values)
+    }
+    fun agentTasks(): List<AgentTaskRecord> {
+        val out = mutableListOf<AgentTaskRecord>()
+        readableDatabase.rawQuery("SELECT id,title,details,assignee_id,status,created_at FROM agent_tasks ORDER BY id DESC", null).use { c ->
+            while (c.moveToNext()) out.add(AgentTaskRecord(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getLong(5)))
+        }
+        return out
+    }
+    fun updateAgentTaskStatus(id: Long, status: String) {
+        require(status in setOf("Approved", "Completed", "Cancelled")) { "Unsupported task status" }
+        val current = agentTasks().firstOrNull { it.id == id } ?: throw IllegalArgumentException("Task not found")
+        val allowed = when (current.status) {
+            "Draft" -> setOf("Approved", "Cancelled")
+            "Approved" -> setOf("Completed", "Cancelled")
+            else -> emptySet()
+        }
+        require(status in allowed) { "Invalid task status transition" }
+        val values = android.content.ContentValues().apply { put("status", status) }
+        check(writableDatabase.update("agent_tasks", values, "id=?", arrayOf(id.toString())) == 1) { "Task update failed" }
     }
     fun addAutomation(name:String, description:String) {
         writableDatabase.execSQL("INSERT INTO automations(name,description,status,created_at) VALUES(?,?,'Draft',?)",

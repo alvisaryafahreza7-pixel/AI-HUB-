@@ -34,12 +34,12 @@ private data class StreamEvent(val delta: String? = null, val usage: String? = n
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { HubScreen(SecretStore(this)) }
+        setContent { HubScreen(SecretStore(this), McpServerStore(this)) }
     }
 }
 
 @Composable
-private fun HubScreen(secrets: SecretStore) {
+private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore) {
     val scope = rememberCoroutineScope()
     var apiKey by remember { mutableStateOf(secrets.read()) }
     var status by remember { mutableStateOf("Not tested") }
@@ -52,14 +52,38 @@ private fun HubScreen(secrets: SecretStore) {
     var streamingText by remember { mutableStateOf("") }
     var tokenStatus by remember { mutableStateOf("Token usage is estimated locally until provider usage is available.") }
     var maxOutputTokens by remember { mutableStateOf("1024") }
+    var mcpName by remember { mutableStateOf("") }
+    var mcpEndpoint by remember { mutableStateOf("") }
+    var mcpServers by remember { mutableStateOf(mcpStore.all()) }
+    var mcpTools by remember { mutableStateOf(emptyList<McpTool>()) }
+    var mcpStatus by remember { mutableStateOf("No MCP server connected") }
+    var connectedMcpServer by remember { mutableStateOf("") }
+
+    fun connectMcp(server: McpServerConfig) {
+        busy = true
+        mcpStatus = "Connecting to " + server.name + "..."
+        scope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { McpClient.connectAndListTools(server) }
+                mcpTools = result.tools
+                connectedMcpServer = server.endpoint
+                mcpStatus = "Connected • " + result.tools.size + " tools • MCP " + result.protocolVersion
+            } catch (e: Exception) {
+                mcpTools = emptyList()
+                connectedMcpServer = ""
+                mcpStatus = "Connection failed: " + (e.message ?: "unknown error")
+            }
+            busy = false
+        }
+    }
 
     MaterialTheme(colorScheme = darkColorScheme()) {
         Scaffold(bottomBar = {
             NavigationBar {
-                listOf("Overview", "Chat", "Providers", "Commander").forEach { item ->
+                listOf("Overview", "Chat", "Providers", "MCP", "Commander").forEach { item ->
                     NavigationBarItem(
                         selected = page == item, onClick = { page = item },
-                        icon = { Text(when(item) { "Overview" -> "⌂"; "Chat" -> "◉"; "Providers" -> "⚡"; else -> "◎" }) },
+                        icon = { Text(when(item) { "Overview" -> "⌂"; "Chat" -> "◉"; "Providers" -> "⚡"; "MCP" -> "⬡"; else -> "◎" }) },
                         label = { Text(item) }
                     )
                 }
@@ -170,6 +194,59 @@ private fun HubScreen(secrets: SecretStore) {
                         }
                         Text(status, color = MaterialTheme.colorScheme.secondary)
                         Text("Endpoint: https://ai-gateway.kilo.ai/api/v1/models")
+                    }
+                    "MCP" -> {
+                        Text("MCP server registry", style = MaterialTheme.typography.titleMedium)
+                        Text("Connect to Streamable HTTP MCP servers and discover their tools.")
+                        OutlinedTextField(value = mcpName, onValueChange = { mcpName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Server name") }, singleLine = true)
+                        OutlinedTextField(value = mcpEndpoint, onValueChange = { mcpEndpoint = it }, modifier = Modifier.fillMaxWidth(), label = { Text("MCP endpoint URL") }, placeholder = { Text("http://127.0.0.1:8081/mcp or https://...") }, singleLine = true)
+                        Button(onClick = {
+                            val name = mcpName.trim().ifBlank { "MCP Server" }
+                            val endpoint = mcpEndpoint.trim()
+                            if (endpoint.isBlank()) { mcpStatus = "Enter an MCP endpoint URL"; return@Button }
+                            val server = McpServerConfig(name, endpoint)
+                            mcpStore.add(server)
+                            mcpServers = mcpStore.all()
+                            connectMcp(server)
+                        }, enabled = !busy && mcpEndpoint.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                            Text(if (busy) "Connecting..." else "Save and connect")
+                        }
+                        Text(mcpStatus, color = MaterialTheme.colorScheme.secondary)
+                        Text("Saved servers", style = MaterialTheme.typography.titleMedium)
+                        if (mcpServers.isEmpty()) Text("No servers saved yet.")
+                        mcpServers.forEach { server ->
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(server.name, style = MaterialTheme.typography.titleSmall)
+                                    Text(server.endpoint, style = MaterialTheme.typography.bodySmall)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(onClick = { connectMcp(server) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Connect / refresh") }
+                                        OutlinedButton(onClick = {
+                                            mcpStore.remove(server.endpoint)
+                                            mcpServers = mcpStore.all()
+                                            if (connectedMcpServer == server.endpoint) {
+                                                connectedMcpServer = ""
+                                                mcpTools = emptyList()
+                                                mcpStatus = "Server removed"
+                                            }
+                                        }, enabled = !busy) { Text("Remove") }
+                                    }
+                                }
+                            }
+                        }
+                        if (connectedMcpServer.isNotBlank()) {
+                            Text("Discovered tools (" + mcpTools.size + ")", style = MaterialTheme.typography.titleMedium)
+                            if (mcpTools.isEmpty()) Text("Server connected but exposes no tools.")
+                            mcpTools.forEach { tool ->
+                                Card(Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(tool.name, style = MaterialTheme.typography.titleSmall)
+                                        if (tool.description.isNotBlank()) Text(tool.description, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
+                        Text("Current stage supports server registration and tools/list discovery. Tool execution and authenticated server profiles are not enabled yet.")
                     }
                     else -> {
                         Text("ChatGPT Commander is an external controller connected through a secured HTTPS MCP bridge.")

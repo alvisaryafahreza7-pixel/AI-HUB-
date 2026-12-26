@@ -11,6 +11,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -27,6 +30,7 @@ private val httpClient: OkHttpClient by lazy {
         .callTimeout(70, TimeUnit.SECONDS).build()
 }
 private data class ChatMessage(val role: String, val content: String)
+private data class StreamEvent(val delta: String? = null, val usage: String? = null, val error: String? = null, val done: Boolean = false)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,6 +50,9 @@ private fun HubScreen(secrets: SecretStore) {
     var prompt by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(listOf<ChatMessage>()) }
     var chatStatus by remember { mutableStateOf("Ready") }
+    var streamingText by remember { mutableStateOf("") }
+    var tokenStatus by remember { mutableStateOf("Token usage is estimated locally until provider usage is available.") }
+    var maxOutputTokens by remember { mutableStateOf("1024") }
 
     MaterialTheme(colorScheme = darkColorScheme()) {
         Scaffold(bottomBar = {
@@ -81,6 +88,7 @@ private fun HubScreen(secrets: SecretStore) {
                         Text("Provider: Kilo AI Gateway", style = MaterialTheme.typography.titleMedium)
                         OutlinedTextField(value = model, onValueChange = { model = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Model ID") }, singleLine = true)
                         Text("Use a model ID available to your Kilo account.")
+                        OutlinedTextField(value = maxOutputTokens, onValueChange = { value -> maxOutputTokens = value.filter { it.isDigit() }.take(5) }, modifier = Modifier.fillMaxWidth(), label = { Text("Max output tokens (256–8192)") }, singleLine = true)
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 if (messages.isEmpty()) Text("Your conversation will appear here.")
@@ -89,31 +97,58 @@ private fun HubScreen(secrets: SecretStore) {
                                     Text(message.content)
                                     HorizontalDivider()
                                 }
+                                if (streamingText.isNotEmpty()) {
+                                    Text("AI HUB • GENERATING", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    Text(streamingText)
+                                }
                             }
                         }
                         OutlinedTextField(value = prompt, onValueChange = { prompt = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Message") }, placeholder = { Text("Ask something...") }, minLines = 2, maxLines = 5)
                         Button(onClick = {
                             val question = prompt.trim()
+                            val outputLimit = maxOutputTokens.toIntOrNull()
                             if (apiKey.isBlank()) { chatStatus = "Add your Kilo API key in Providers first"; return@Button }
                             if (model.isBlank() || question.isBlank()) { chatStatus = "Enter a model ID and message"; return@Button }
-                            val updatedHistory = messages + ChatMessage("user", question)
+                            if (question.length > 10000) { chatStatus = "Message is too long. Keep it under 10,000 characters."; return@Button }
+                            if (outputLimit == null || outputLimit !in 256..8192) { chatStatus = "Set output tokens between 256 and 8192."; return@Button }
+                            val updatedHistory = trimConversation(messages + ChatMessage("user", question))
                             messages = updatedHistory
                             prompt = ""
+                            streamingText = ""
                             busy = true
-                            chatStatus = "Waiting for Kilo..."
+                            chatStatus = "Connecting to Kilo stream..."
+                            tokenStatus = "Estimated input: " + estimateTokens(updatedHistory.joinToString(" ") { it.content }) + " tokens"
                             scope.launch {
-                                val result = withContext(Dispatchers.IO) { sendChat(apiKey, model.trim(), updatedHistory) }
-                                if (result.first) {
-                                    messages = messages + ChatMessage("assistant", result.second)
-                                    chatStatus = "Response received"
-                                } else chatStatus = result.second
+                                val responseText = StringBuilder()
+                                try {
+                                    streamChat(apiKey, model.trim(), updatedHistory, outputLimit).collect { event ->
+                                        if (event.delta != null) {
+                                            responseText.append(event.delta)
+                                            streamingText = responseText.toString()
+                                            chatStatus = "Receiving response..."
+                                        }
+                                        if (event.usage != null) tokenStatus = event.usage
+                                        if (event.error != null) chatStatus = event.error
+                                        if (event.done) chatStatus = "Stream finished"
+                                    }
+                                    if (responseText.isNotEmpty()) {
+                                        messages = messages + ChatMessage("assistant", responseText.toString())
+                                        tokenStatus = tokenStatus + " • Estimated output: " + estimateTokens(responseText.toString()) + " tokens"
+                                    }
+                                    if (responseText.isEmpty() && chatStatus == "Stream finished") chatStatus = "Kilo returned no text."
+                                } catch (e: Exception) {
+                                    chatStatus = "Stream failed: " + (e.message ?: "network error")
+                                    if (responseText.isNotEmpty()) messages = messages + ChatMessage("assistant", responseText.toString())
+                                }
+                                streamingText = ""
                                 busy = false
                             }
                         }, enabled = !busy && prompt.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-                            Text(if (busy) "Sending..." else "Send message")
+                            Text(if (busy) "Streaming..." else "Send message")
                         }
                         Text(chatStatus, color = MaterialTheme.colorScheme.secondary)
-                        Text("Requests are sent only when you press Send. No automatic retry is performed.")
+                        Text(tokenStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        Text("Token Saver keeps at most 20 recent messages and about 6,000 estimated input tokens. No automatic retry is performed.")
                     }
                     "Providers" -> {
                         Text("Kilo AI Gateway", style = MaterialTheme.typography.titleMedium)
@@ -161,27 +196,83 @@ private fun testKilo(key: String): String = try {
     }
 } catch (e: Exception) { "Connection failed: " + (e.message ?: "network error") }
 
-private fun sendChat(key: String, model: String, history: List<ChatMessage>): Pair<Boolean, String> = try {
+private fun trimConversation(input: List<ChatMessage>): List<ChatMessage> {
+    val result = input.takeLast(20).toMutableList()
+    while (result.size > 1 && result.sumOf { it.content.length } > 24000) result.removeAt(0)
+    return result
+}
+
+private fun estimateTokens(text: String): Int = (text.length + 3) / 4
+
+private fun streamChat(key: String, model: String, history: List<ChatMessage>, maxOutputTokens: Int): Flow<StreamEvent> = channelFlow {
     val messageArray = JSONArray()
-    history.forEach { item -> messageArray.put(JSONObject().put("role", item.role).put("content", item.content)) }
-    val payload = JSONObject().put("model", model).put("messages", messageArray).put("stream", false)
-    val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
-    val request = Request.Builder().url("https://ai-gateway.kilo.ai/api/v1/chat/completions")
-        .header("Authorization", "Bearer " + key).header("Content-Type", "application/json").post(body).build()
-    httpClient.newCall(request).execute().use { response ->
-        val responseText = response.body?.string().orEmpty()
-        if (!response.isSuccessful) {
-            val detail = try { JSONObject(responseText).optJSONObject("error")?.optString("message").orEmpty() } catch (_: Exception) { "" }
-            val message = when(response.code) {
-                401, 403 -> "Authentication rejected (HTTP " + response.code + "). Check the API key."
-                429 -> "Rate limited (HTTP 429). Wait for the provider reset; no retry was attempted."
-                else -> "Kilo request failed (HTTP " + response.code + "). " + detail.take(240)
-            }
-            return false to message
-        }
-        val answer = JSONObject(responseText).optJSONArray("choices")?.optJSONObject(0)
-            ?.optJSONObject("message")?.optString("content").orEmpty()
-        if (answer.isBlank()) false to "Kilo returned an empty response or unsupported response format."
-        else true to answer
+    history.forEach { item ->
+        messageArray.put(JSONObject().put("role", item.role).put("content", item.content))
     }
-} catch (e: Exception) { false to ("Request failed: " + (e.message ?: "network error")) }
+    val payload = JSONObject()
+        .put("model", model)
+        .put("messages", messageArray)
+        .put("max_tokens", maxOutputTokens)
+        .put("stream", true)
+    val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+    val request = Request.Builder()
+        .url("https://ai-gateway.kilo.ai/api/v1/chat/completions")
+        .header("Authorization", "Bearer " + key)
+        .header("Content-Type", "application/json")
+        .post(body).build()
+    val call = httpClient.newCall(request)
+    val worker = launch(Dispatchers.IO) {
+        try {
+            call.execute().use { response ->
+                if (!response.isSuccessful) {
+                    val errorBody = response.body?.string().orEmpty()
+                    val retryAfter = response.header("Retry-After")
+                    val detail = try {
+                        JSONObject(errorBody).optJSONObject("error")?.optString("message").orEmpty()
+                    } catch (_: Exception) { "" }
+                    val message = when (response.code) {
+                        401, 403 -> "Authentication rejected (HTTP " + response.code + "). Check the API key."
+                        429 -> "Rate limited (HTTP 429)." + (retryAfter?.let { " Retry-After: " + it + "." } ?: " Wait before trying again.") + " No automatic retry."
+                        else -> "Kilo request failed (HTTP " + response.code + "). " + detail.take(240)
+                    }
+                    send(StreamEvent(error = message))
+                    return@launch
+                }
+                val source = response.body?.source()
+                if (source == null) {
+                    send(StreamEvent(error = "Kilo returned an empty response body."))
+                    return@launch
+                }
+                while (!source.exhausted()) {
+                    val line = source.readUtf8Line() ?: break
+                    if (!line.startsWith("data:")) continue
+                    val data = line.removePrefix("data:").trim()
+                    if (data == "[DONE]") break
+                    try {
+                        val chunk = JSONObject(data)
+                        val delta = chunk.optJSONArray("choices")?.optJSONObject(0)
+                            ?.optJSONObject("delta")?.optString("content").orEmpty()
+                        if (delta.isNotEmpty()) send(StreamEvent(delta = delta))
+                        val usage = chunk.optJSONObject("usage")
+                        if (usage != null) {
+                            val inputTokens = usage.optInt("prompt_tokens", -1)
+                            val outputTokens = usage.optInt("completion_tokens", -1)
+                            if (inputTokens >= 0 || outputTokens >= 0) {
+                                send(StreamEvent(usage = "Provider usage • Input: " + inputTokens + " • Output: " + outputTokens))
+                            }
+                        }
+                    } catch (_: Exception) {
+                        // Ignore non-JSON SSE metadata frames; continue reading the stream.
+                    }
+                }
+                send(StreamEvent(done = true))
+            }
+        } catch (e: Exception) {
+            if (!call.isCanceled) send(StreamEvent(error = "Stream failed: " + (e.message ?: "network error")))
+        }
+    }
+    awaitClose {
+        call.cancel()
+        worker.cancel()
+    }
+}

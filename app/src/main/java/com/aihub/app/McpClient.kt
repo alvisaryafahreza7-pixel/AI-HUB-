@@ -78,6 +78,7 @@ object McpClient {
 
     fun callReadOnlyTool(server: McpServerConfig, sessionId: String?, protocol: String, toolName: String, argumentsJson: String): String {
         require(McpToolPolicy.isSafeReadOnlyName(toolName)) { "This tool is outside the read-only allowlist." }
+        require(argumentsJson.length <= McpToolPolicy.MAX_ARGUMENT_CHARS) { "Tool arguments exceed the safety limit." }
         val args = JSONObject(argumentsJson)
         val request = JSONObject()
             .put("jsonrpc", "2.0")
@@ -88,7 +89,7 @@ object McpClient {
         val result = response.optJSONObject("result")
             ?: throw IllegalStateException(rpcError(response) ?: "MCP tool response is missing result.")
         if (result.optBoolean("isError", false)) throw IllegalStateException(result.toString().take(1200))
-        return result.toString().take(6000)
+        return result.toString().take(McpToolPolicy.MAX_RESULT_CHARS)
     }
 
     private data class RpcResponse(val json: JSONObject, val sessionId: String?)

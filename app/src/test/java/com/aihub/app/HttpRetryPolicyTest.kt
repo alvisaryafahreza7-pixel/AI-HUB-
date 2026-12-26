@@ -16,6 +16,10 @@ class HttpRetryPolicyTest {
         assertEquals(30_000L, HttpRetryPolicy.retryDelayMillis(503, "120", 1))
     }
 
+    @Test fun clampsVeryLargeRetryAfterWithoutOverflow() {
+        assertEquals(30_000L, HttpRetryPolicy.retryDelayMillis(429, "999999999999999999999999", 1))
+    }
+
     @Test fun retriesTransientServerErrors() {
         assertEquals(1_000L, HttpRetryPolicy.retryDelayMillis(503, null, 1))
         assertNull(HttpRetryPolicy.retryDelayMillis(400, null, 1))

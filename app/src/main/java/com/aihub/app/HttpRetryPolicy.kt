@@ -11,7 +11,7 @@ object HttpRetryPolicy {
         if (statusCode != 429 && statusCode !in 500..599) return null
 
         val serverDelay = retryAfter?.trim()?.toLongOrNull()?.let { seconds ->
-            (seconds.coerceAtLeast(1L) * 1_000L).coerceAtMost(MAX_DELAY_MS)
+            (seconds.coerceIn(1L, MAX_DELAY_MS / 1_000L)) * 1_000L
         }
         if (serverDelay != null) return serverDelay
 

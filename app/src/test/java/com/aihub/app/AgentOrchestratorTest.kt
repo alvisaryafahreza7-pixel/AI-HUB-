@@ -21,6 +21,14 @@ class AgentOrchestratorTest {
     }
 
     @Test
+    fun onlyActiveOrConnectedAgentsCanReceiveTasks() {
+        assertTrue(AgentOrchestrator.canAssign("main"))
+        assertTrue(!AgentOrchestrator.canAssign("chatgpt-commander"))
+        assertTrue(!AgentOrchestrator.canAssign("androidharness"))
+        assertTrue(!AgentOrchestrator.canAssign("lyra"))
+    }
+
+    @Test
     fun taskBoardAllowsOnlySafeManualStatusTransitions() {
         assertTrue(AgentTaskPolicy.canTransition("Draft", "Approved"))
         assertTrue(AgentTaskPolicy.canTransition("Approved", "Completed"))

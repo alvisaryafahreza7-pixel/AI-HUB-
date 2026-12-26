@@ -317,7 +317,10 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         OutlinedButton(onClick = { page = "Providers" }, modifier = Modifier.fillMaxWidth()) { Text("Configure AI provider") }
                         OutlinedButton(onClick = { page = "Tools" }, modifier = Modifier.fillMaxWidth()) { Text("Explore tools & integrations") }
                         OutlinedButton(onClick = { page = "Personalize" }, modifier = Modifier.fillMaxWidth()) { Text("Customize this phone") }
-                        OutlinedButton(onClick = { page = "Permissions" }, modifier = Modifier.fillMaxWidth()) { Text("Manage permissions & access") }
+                        OutlinedButton(onClick = { page = "Permissions" }, modifier = Modifier.fillMaxWidth()) { Text("Manage permissions & access") }\n                        OutlinedButton(onClick = { page = "Controls" }, modifier = Modifier.fillMaxWidth()) { Text("Open Android Control Center") }
+                    }
+                    "Controls" -> {
+                        AndroidControlCenterPanel()
                     }
                     "Permissions" -> {
                         Text("Permission Center", style = MaterialTheme.typography.titleMedium)

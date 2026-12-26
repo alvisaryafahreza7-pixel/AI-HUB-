@@ -9,11 +9,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -22,6 +27,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import android.widget.ImageView
 
 private data class LaunchableApp(val label: String, val packageName: String)
 
@@ -32,17 +39,23 @@ class LauncherActivity : ComponentActivity() {
         val preferences = getSharedPreferences("aihub_launcher", MODE_PRIVATE)
         setContent {
             var query by remember { mutableStateOf("") }
+            var filter by remember { mutableStateOf("All") }
             var favorites by remember {
                 mutableStateOf(preferences.getStringSet("favorite_packages", emptySet())?.toSet().orEmpty())
             }
             var recentPackages by remember {
                 mutableStateOf(preferences.getString("recent_packages", "").orEmpty().split("|").filter { it.isNotBlank() }.take(12))
             }
-            val filtered = remember(query, apps, favorites, recentPackages) {
-                apps.filter { it.label.contains(query, ignoreCase = true) }
-                    .sortedWith(compareByDescending<LaunchableApp> { it.packageName in favorites }
-                        .thenBy { recentPackages.indexOf(it.packageName).let { index -> if (index < 0) Int.MAX_VALUE else index } }
-                        .thenBy { it.label.lowercase() })
+            val filtered = remember(query, filter, apps, favorites, recentPackages) {
+                apps.filter { app ->
+                    app.label.contains(query, ignoreCase = true) && when (filter) {
+                        "Favorites" -> app.packageName in favorites
+                        "Recent" -> app.packageName in recentPackages
+                        else -> true
+                    }
+                }.sortedWith(compareByDescending<LaunchableApp> { it.packageName in favorites }
+                    .thenBy { recentPackages.indexOf(it.packageName).let { index -> if (index < 0) Int.MAX_VALUE else index } }
+                    .thenBy { it.label.lowercase() })
             }
             MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme()) {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -60,10 +73,7 @@ class LauncherActivity : ComponentActivity() {
                             label = { Text("Search apps") }
                         )
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(
-                                "${filtered.size} apps • ${favorites.size} favorites • ${recentPackages.size} recent",
-                                style = MaterialTheme.typography.labelMedium
-                            )
+                            Text("${filtered.size} apps", style = MaterialTheme.typography.labelMedium)
                             if (recentPackages.isNotEmpty()) {
                                 TextButton(onClick = {
                                     recentPackages = emptyList()
@@ -71,31 +81,63 @@ class LauncherActivity : ComponentActivity() {
                                 }) { Text("Clear recent") }
                             }
                         }
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("All", "Favorites", "Recent").forEach { tab ->
+                                TextButton(onClick = { filter = tab }) {
+                                    Text(if (filter == tab) "• $tab" else tab)
+                                }
+                            }
+                        }
+                        if (filtered.isEmpty()) {
+                            Text("No apps found in this view.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(minSize = 104.dp),
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             items(filtered, key = { it.packageName }) { app ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp, horizontal = 4.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        app.label,
-                                        modifier = Modifier.weight(1f).clickable {
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().clickable {
                                             if (openApp(app.packageName)) {
                                                 val updated = (listOf(app.packageName) + recentPackages.filterNot { it == app.packageName }).take(12)
                                                 recentPackages = updated
                                                 preferences.edit().putString("recent_packages", updated.joinToString("|")).apply()
                                             }
-                                        }.padding(vertical = 12.dp, horizontal = 8.dp),
-                                        style = MaterialTheme.typography.bodyLarge
-                                    )
-                                    TextButton(onClick = {
-                                        val updated = favorites.toMutableSet().apply {
-                                            if (!add(app.packageName)) remove(app.packageName)
-                                        }.toSet()
-                                        favorites = updated
-                                        preferences.edit().putStringSet("favorite_packages", updated).apply()
-                                    }) {
-                                        Text(if (app.packageName in favorites) "★" else "☆")
+                                        }.padding(10.dp),
+                                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        val appIcon = remember(app.packageName) {
+                                            runCatching { packageManager.getApplicationIcon(app.packageName) }.getOrNull()
+                                        }
+                                        if (appIcon != null) {
+                                            AndroidView(
+                                                factory = { ImageView(it).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setImageDrawable(appIcon) } },
+                                                modifier = Modifier.size(44.dp),
+                                                update = { it.setImageDrawable(appIcon) }
+                                            )
+                                        } else {
+                                            Text("▣", style = MaterialTheme.typography.headlineMedium)
+                                        }
+                                        Text(app.label, style = MaterialTheme.typography.labelMedium, maxLines = 2)
+                                    }
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                                        TextButton(onClick = {
+                                            val updated = favorites.toMutableSet().apply {
+                                                if (!add(app.packageName)) remove(app.packageName)
+                                            }.toSet()
+                                            favorites = updated
+                                            preferences.edit().putStringSet("favorite_packages", updated).apply()
+                                        }) { Text(if (app.packageName in favorites) "★" else "☆") }
+                                        TextButton(onClick = {
+                                            runCatching {
+                                                startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                    android.net.Uri.parse("package:${app.packageName}")))
+                                            }
+                                        }) { Text("Info") }
                                     }
                                 }
                             }

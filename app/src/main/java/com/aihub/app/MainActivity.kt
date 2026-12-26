@@ -61,6 +61,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val settings = remember(context) { context.getSharedPreferences("aihub_settings", android.content.Context.MODE_PRIVATE) }
+    val reminderStore = remember(context) { ReminderStore(context) }
     var apiKey by remember { mutableStateOf(secrets.read()) }
     var status by remember { mutableStateOf("Not tested") }
     var busy by remember { mutableStateOf(false) }
@@ -1184,8 +1185,10 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         }
                     }
                     "Automation" -> {
-                        Text("Automation Center", style = MaterialTheme.typography.titleMedium)
-                        Text("Create local automation drafts. Scheduling and background execution are intentionally not active until Android scheduling, permissions, and approval controls are integrated.")
+                        ReminderCenter(reminderStore)
+                        HorizontalDivider()
+                        Text("Automation drafts", style = MaterialTheme.typography.titleMedium)
+                        Text("These are saved plans only; arbitrary automation actions are not executed in the background.")
                         OutlinedTextField(value = automationName, onValueChange = { automationName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Automation name") }, singleLine = true)
                         OutlinedTextField(value = automationDescription, onValueChange = { automationDescription = it }, modifier = Modifier.fillMaxWidth(), label = { Text("What should it do?") }, minLines = 2, maxLines = 4)
                         Button(onClick = {

@@ -27,7 +27,7 @@ class CommanderRoleTest {
                 (1..20).map { "lookup_$it" }
         )
         assertTrue(prompt.contains("- search_docs"))
-        assertTrue(prompt.contains("- run_shell"))
+        assertFalse(prompt.contains("- run_shell"))
         assertTrue(prompt.contains("- read_status"))
         assertFalse(prompt.contains("- bad name"))
         assertFalse(prompt.contains("- lookup_13"))

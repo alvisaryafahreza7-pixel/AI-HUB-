@@ -438,7 +438,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                         Switch(checked = skill.enabled, onCheckedChange = { enabled ->
                                             scope.launch {
                                                 withContext(Dispatchers.IO) { agentStore.setSkillEnabled(skill.id, enabled) }
-                                                skillRecords = withContext(Dispatchers.IO) { workspaceStore.skills() }
+                                                skillRecords = withContext(Dispatchers.IO) { agentStore.skills() }
                                             }
                                         })
                                     }

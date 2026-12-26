@@ -1189,6 +1189,8 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                     "Automation" -> {
                         ReminderCenter(reminderStore)
                         HorizontalDivider()
+                        CalendarHandoffCenter()
+                        HorizontalDivider()
                         Text("Automation drafts", style = MaterialTheme.typography.titleMedium)
                         Text("These are saved plans only; arbitrary automation actions are not executed in the background.")
                         OutlinedTextField(value = automationName, onValueChange = { automationName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Automation name") }, singleLine = true)

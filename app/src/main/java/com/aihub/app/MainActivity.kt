@@ -37,7 +37,7 @@ private val httpClient: OkHttpClient by lazy {
         .callTimeout(70, TimeUnit.SECONDS).build()
 }
 data class ChatMessage(val role: String, val content: String)
-private data class StreamEvent(val delta: String? = null, val usage: String? = null, val error: String? = null, val done: Boolean = false)
+private data class StreamEvent(val delta: String? = null, val usage: String? = null, val error: String? = null, val status: String? = null, val done: Boolean = false)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -324,6 +324,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                         }
                                         if (event.usage != null) tokenStatus = event.usage
                                         if (event.error != null) chatStatus = event.error
+                                        if (event.status != null) chatStatus = event.status
                                         if (event.done) chatStatus = "Stream finished"
                                     }
                                     if (responseText.isNotEmpty()) {
@@ -653,60 +654,79 @@ private fun streamChat(key: String, model: String, history: List<ChatMessage>, m
         .header("Authorization", "Bearer " + key)
         .header("Content-Type", "application/json")
         .post(body).build()
-    val call = httpClient.newCall(request)
+
     val worker = launch(Dispatchers.IO) {
+        var activeCall: okhttp3.Call? = null
         try {
-            call.execute().use { response ->
-                if (!response.isSuccessful) {
-                    val errorBody = response.body?.string().orEmpty()
-                    val retryAfter = response.header("Retry-After")
-                    val detail = try {
-                        JSONObject(errorBody).optJSONObject("error")?.optString("message").orEmpty()
-                    } catch (_: Exception) { "" }
-                    val message = when (response.code) {
-                        401, 403 -> "Authentication rejected (HTTP " + response.code + "). Check the API key."
-                        429 -> "Rate limited (HTTP 429)." + (retryAfter?.let { " Retry-After: " + it + "." } ?: " Wait before trying again.") + " No automatic retry."
-                        else -> "Kilo request failed (HTTP " + response.code + "). " + detail.take(240)
-                    }
-                    send(StreamEvent(error = message))
-                    return@launch
-                }
-                val source = response.body?.source()
-                if (source == null) {
-                    send(StreamEvent(error = "Kilo returned an empty response body."))
-                    return@launch
-                }
-                while (!source.exhausted()) {
-                    val line = source.readUtf8Line() ?: break
-                    if (!line.startsWith("data:")) continue
-                    val data = line.removePrefix("data:").trim()
-                    if (data == "[DONE]") break
-                    try {
-                        val chunk = JSONObject(data)
-                        val delta = chunk.optJSONArray("choices")?.optJSONObject(0)
-                            ?.optJSONObject("delta")?.optString("content").orEmpty()
-                        if (delta.isNotEmpty()) send(StreamEvent(delta = delta))
-                        val usage = chunk.optJSONObject("usage")
-                        if (usage != null) {
-                            val inputTokens = usage.optInt("prompt_tokens", -1)
-                            val outputTokens = usage.optInt("completion_tokens", -1)
-                            if (inputTokens >= 0 || outputTokens >= 0) {
-                                send(StreamEvent(usage = "Provider usage • Input: " + inputTokens + " • Output: " + outputTokens))
+            var attempt = 0
+            while (true) {
+                val call = httpClient.newCall(request)
+                activeCall = call
+                val shouldRetry = call.execute().use { response ->
+                    if (!response.isSuccessful) {
+                        val errorBody = response.body?.string().orEmpty()
+                        val detail = try {
+                            JSONObject(errorBody).optJSONObject("error")?.optString("message").orEmpty()
+                        } catch (_: Exception) { "" }
+                        val waitMillis = HttpRetryPolicy.retryDelayMillis(
+                            response.code, response.header("Retry-After"), attempt + 1
+                        )
+                        if (waitMillis != null) {
+                            attempt++
+                            send(StreamEvent(status = "Kilo HTTP ${response.code}: temporary provider limit. Retrying ($attempt/${HttpRetryPolicy.MAX_RETRIES}) in ${waitMillis / 1000}s."))
+                            kotlinx.coroutines.delay(waitMillis)
+                            true
+                        } else {
+                            val message = when (response.code) {
+                                401, 403 -> "Authentication rejected (HTTP ${response.code}). Check the API key."
+                                429 -> "Rate limited (HTTP 429). Automatic retries were exhausted. Wait before trying again."
+                                else -> "Kilo request failed (HTTP ${response.code}). " + detail.take(240)
                             }
+                            send(StreamEvent(error = message))
+                            false
                         }
-                    } catch (_: Exception) {
-                        // Ignore non-JSON SSE metadata frames; continue reading the stream.
+                    } else {
+                        val source = response.body?.source()
+                        if (source == null) {
+                            send(StreamEvent(error = "Kilo returned an empty response body."))
+                            false
+                        } else {
+                            while (!source.exhausted()) {
+                                val line = source.readUtf8Line() ?: break
+                                if (!line.startsWith("data:")) continue
+                                val data = line.removePrefix("data:").trim()
+                                if (data == "[DONE]") break
+                                try {
+                                    val chunk = JSONObject(data)
+                                    val delta = chunk.optJSONArray("choices")?.optJSONObject(0)
+                                        ?.optJSONObject("delta")?.optString("content").orEmpty()
+                                    if (delta.isNotEmpty()) send(StreamEvent(delta = delta))
+                                    val usage = chunk.optJSONObject("usage")
+                                    if (usage != null) {
+                                        val inputTokens = usage.optInt("prompt_tokens", -1)
+                                        val outputTokens = usage.optInt("completion_tokens", -1)
+                                        if (inputTokens >= 0 || outputTokens >= 0) {
+                                            send(StreamEvent(usage = "Provider usage • Input: " + inputTokens + " • Output: " + outputTokens))
+                                        }
+                                    }
+                                } catch (_: Exception) {
+                                    // Ignore non-JSON SSE metadata frames.
+                                }
+                            }
+                            send(StreamEvent(done = true))
+                            false
+                        }
                     }
                 }
-                send(StreamEvent(done = true))
+                if (!shouldRetry) break
             }
         } catch (e: Exception) {
-            if (!call.isCanceled()) send(StreamEvent(error = "Stream failed: " + (e.message ?: "network error")))
+            if (!activeCall?.isCanceled().orFalse()) {
+                send(StreamEvent(error = "Stream failed: " + (e.message ?: "network error")))
+            }
+        } finally {
+            activeCall?.cancel()
         }
     }
-    try {
-        worker.join()
-    } finally {
-        call.cancel()
-    }
+    worker.join()
 }

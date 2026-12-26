@@ -978,7 +978,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                     }
                     "Commander" -> {
                         Text("Commander workspace", style = MaterialTheme.typography.titleMedium)
-                        Text("You remain the Main Agent. Create a task brief, review its steps, then approve the plan. Approval records intent only; it does not execute device actions.")
+                        Text("Main Commander: ChatGPT (external planning role). Local Commander: AI HUB Main Agent (task coordination). Create a brief, review the plan, and approve it. Approval records intent only; it does not execute device actions. A live ChatGPT-to-app connection is not configured yet.")
                         OutlinedTextField(value = commanderGoal, onValueChange = { commanderGoal = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Task goal") }, minLines = 2, maxLines = 4)
                         Button(onClick = {
                             val goal = commanderGoal.trim()
@@ -1029,7 +1029,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Agent Command Center", style = MaterialTheme.typography.titleLarge)
-                                Text("The Main Agent coordinates the workspace. Specialist profiles are available as planning roles; remote A2A execution is not enabled yet.")
+                                Text("ChatGPT is the intended Main Commander at the top of the hierarchy. AI HUB Main Agent is the local execution coordinator beneath it. In-app ChatGPT control requires a separately configured secure connection; this chat is not automatically linked to the APK. Remote A2A execution is not enabled yet.")
                                 Text(agentRecords.size.toString() + " local profiles • Approval-first policy", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                 Button(onClick = { page = "Commander" }, modifier = Modifier.fillMaxWidth()) { Text("Create and review a task plan") }
                                 OutlinedButton(onClick = { page = "Chat" }, modifier = Modifier.fillMaxWidth()) { Text("Open Main Agent chat") }

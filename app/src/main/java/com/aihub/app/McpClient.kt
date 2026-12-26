@@ -105,7 +105,7 @@ object McpClient {
             if (!response.isSuccessful) {
                 val errorText = response.body?.source()?.let { source ->
                     source.request(221L)
-                    source.readUtf8().take(220)
+                    source.readUtf8(minOf(source.buffer.size, 220L))
                 }.orEmpty()
                 throw IllegalStateException("MCP server returned HTTP " + response.code + ": " + errorText)
             }

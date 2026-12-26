@@ -92,8 +92,10 @@ class AgentAutomationStore(context: Context) : SQLiteOpenHelper(context.applicat
         val db = writableDatabase
         db.beginTransaction()
         try {
-            val current = agentTasks().firstOrNull { it.id == taskId } ?: throw IllegalArgumentException("Task not found")
-            require(AgentTaskPolicy.canTransition(current.status, "In progress")) { "Task must be approved before execution." }
+            val currentStatus = db.rawQuery("SELECT status FROM agent_tasks WHERE id=?", arrayOf(taskId.toString())).use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else throw IllegalArgumentException("Task not found")
+            }
+            require(AgentTaskPolicy.canTransition(currentStatus, "In progress")) { "Task must be approved before execution." }
             val values = android.content.ContentValues().apply { put("status", "In progress") }
             check(db.update("agent_tasks", values, "id=?", arrayOf(taskId.toString())) == 1)
             val run = android.content.ContentValues().apply {
@@ -111,9 +113,11 @@ class AgentAutomationStore(context: Context) : SQLiteOpenHelper(context.applicat
         val db = writableDatabase
         db.beginTransaction()
         try {
-            val taskId = db.rawQuery("SELECT task_id FROM task_executions WHERE id=?", arrayOf(runId.toString())).use { c ->
-                if (c.moveToFirst()) c.getLong(0) else throw IllegalArgumentException("Execution not found")
+            val execution = db.rawQuery("SELECT task_id,status FROM task_executions WHERE id=?", arrayOf(runId.toString())).use { cursor ->
+                if (cursor.moveToFirst()) cursor.getLong(0) to cursor.getString(1) else throw IllegalArgumentException("Execution not found")
             }
+            val taskId = execution.first
+            require(execution.second == "RUNNING") { "Execution has already been finalized." }
             val steps = org.json.JSONArray()
             result.steps.forEach { step ->
                 steps.put(org.json.JSONObject().put("stepId", step.stepId).put("status", step.status.name)
@@ -131,11 +135,12 @@ class AgentAutomationStore(context: Context) : SQLiteOpenHelper(context.applicat
                 AgentRunStatus.BLOCKED -> "Blocked"
                 AgentRunStatus.CANCELLED -> "Cancelled"
             }
-            val current = agentTasks().firstOrNull { it.id == taskId } ?: throw IllegalArgumentException("Task not found")
-            if (AgentTaskPolicy.canTransition(current.status, target)) {
-                val taskValues = android.content.ContentValues().apply { put("status", target) }
-                check(db.update("agent_tasks", taskValues, "id=?", arrayOf(taskId.toString())) == 1)
+            val currentStatus = db.rawQuery("SELECT status FROM agent_tasks WHERE id=?", arrayOf(taskId.toString())).use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else throw IllegalArgumentException("Task not found")
             }
+            require(AgentTaskPolicy.canTransition(currentStatus, target)) { "Task status changed while execution was running; result was not finalized." }
+            val taskValues = android.content.ContentValues().apply { put("status", target) }
+            check(db.update("agent_tasks", taskValues, "id=?", arrayOf(taskId.toString())) == 1)
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
     }

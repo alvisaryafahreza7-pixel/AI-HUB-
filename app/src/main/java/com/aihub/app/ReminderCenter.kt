@@ -12,6 +12,8 @@ import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -92,6 +94,9 @@ fun ReminderCenter(store: ReminderStore) {
     var selectedAt by remember { mutableStateOf(System.currentTimeMillis() + 3600000L) }
     var items by remember { mutableStateOf(store.all()) }
     var status by remember { mutableStateOf("Local reminders use battery-friendly, inexact Android alarms.") }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        status = if (granted) "Notification permission granted." else "Notifications are disabled; enable them in Android settings."
+    }
     Text("Personal reminders", style = MaterialTheme.typography.titleMedium)
     Text("Choose a date and time. Delivery can be slightly delayed by Android battery optimization.")
     OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Reminder title") }, singleLine = true)
@@ -115,6 +120,9 @@ fun ReminderCenter(store: ReminderStore) {
             title = ""; note = ""; items = store.all(); status = "Reminder scheduled on this device."
         } catch (e: Exception) { status = e.message ?: "Could not save reminder." }
     }, enabled = title.isNotBlank() && selectedAt > System.currentTimeMillis(), modifier = Modifier.fillMaxWidth()) { Text("Save & schedule") }
+    if (Build.VERSION.SDK_INT >= 33) {
+        OutlinedButton(onClick = { notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS) }, modifier = Modifier.fillMaxWidth()) { Text("Allow reminder notifications") }
+    }
     Text(status, color = MaterialTheme.colorScheme.secondary)
     Text("Upcoming", style = MaterialTheme.typography.titleSmall)
     if (items.isEmpty()) Text("No upcoming reminders.")

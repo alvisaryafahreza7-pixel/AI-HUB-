@@ -21,15 +21,21 @@ object AgentTaskPolicy {
     fun canTransition(from: String, to: String): Boolean = to in allowedTransitions(from)
 }
 
-class AgentAutomationStore(context: Context) : SQLiteOpenHelper(context.applicationContext, "aihub_agents_automation.db", null, 3) {
+class AgentAutomationStore(context: Context) : SQLiteOpenHelper(context.applicationContext, "aihub_agents_automation.db", null, 4) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE automations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE skills (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL, permission TEXT NOT NULL, enabled INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE agent_tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, details TEXT NOT NULL, assignee_id TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE task_executions (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id INTEGER NOT NULL, status TEXT NOT NULL, summary TEXT NOT NULL, steps_json TEXT NOT NULL, started_at INTEGER NOT NULL, finished_at INTEGER)")
+        db.execSQL("CREATE INDEX idx_task_executions_task ON task_executions(task_id, id DESC)")
         seedSkills(db)
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) db.execSQL("CREATE TABLE IF NOT EXISTS agent_tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, details TEXT NOT NULL, assignee_id TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL)")
+        if (oldVersion < 4) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS task_executions (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id INTEGER NOT NULL, status TEXT NOT NULL, summary TEXT NOT NULL, steps_json TEXT NOT NULL, started_at INTEGER NOT NULL, finished_at INTEGER)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_task_executions_task ON task_executions(task_id, id DESC)")
+        }
     }
     private fun seedSkills(db: SQLiteDatabase) {
         val defaults = listOf(
@@ -80,6 +86,68 @@ class AgentAutomationStore(context: Context) : SQLiteOpenHelper(context.applicat
         val values = android.content.ContentValues().apply { put("status", status) }
         check(writableDatabase.update("agent_tasks", values, "id=?", arrayOf(id.toString())) == 1) { "Task update failed" }
     }
+
+    /** Mark an approved task as running and create a durable execution record. */
+    fun beginTaskExecution(taskId: Long): Long {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val current = agentTasks().firstOrNull { it.id == taskId } ?: throw IllegalArgumentException("Task not found")
+            require(AgentTaskPolicy.canTransition(current.status, "In progress")) { "Task must be approved before execution." }
+            val values = android.content.ContentValues().apply { put("status", "In progress") }
+            check(db.update("agent_tasks", values, "id=?", arrayOf(taskId.toString())) == 1)
+            val run = android.content.ContentValues().apply {
+                put("task_id", taskId); put("status", "RUNNING"); put("summary", "Execution started.")
+                put("steps_json", "[]"); put("started_at", System.currentTimeMillis())
+            }
+            val runId = db.insertOrThrow("task_executions", null, run)
+            db.setTransactionSuccessful()
+            return runId
+        } finally { db.endTransaction() }
+    }
+
+    /** Persist runtime output and synchronize the task status in one transaction. */
+    fun finishTaskExecution(runId: Long, result: AgentRunResult) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val taskId = db.rawQuery("SELECT task_id FROM task_executions WHERE id=?", arrayOf(runId.toString())).use { c ->
+                if (c.moveToFirst()) c.getLong(0) else throw IllegalArgumentException("Execution not found")
+            }
+            val steps = org.json.JSONArray()
+            result.steps.forEach { step ->
+                steps.put(org.json.JSONObject().put("stepId", step.stepId).put("status", step.status.name)
+                    .put("output", step.output.take(4000))
+                    .put("error", step.error ?: org.json.JSONObject.NULL).put("attempts", step.attempts))
+            }
+            val runValues = android.content.ContentValues().apply {
+                put("status", result.status.name); put("summary", result.summary.take(500))
+                put("steps_json", steps.toString()); put("finished_at", System.currentTimeMillis())
+            }
+            check(db.update("task_executions", runValues, "id=?", arrayOf(runId.toString())) == 1)
+            val target = when (result.status) {
+                AgentRunStatus.COMPLETED -> "Completed"
+                AgentRunStatus.FAILED -> "Failed"
+                AgentRunStatus.BLOCKED -> "Blocked"
+                AgentRunStatus.CANCELLED -> "Cancelled"
+            }
+            val current = agentTasks().firstOrNull { it.id == taskId } ?: throw IllegalArgumentException("Task not found")
+            if (AgentTaskPolicy.canTransition(current.status, target)) {
+                val taskValues = android.content.ContentValues().apply { put("status", target) }
+                check(db.update("agent_tasks", taskValues, "id=?", arrayOf(taskId.toString())) == 1)
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    fun latestTaskExecutionJson(taskId: Long): String? =
+        readableDatabase.rawQuery("SELECT id,status,summary,steps_json,started_at,finished_at FROM task_executions WHERE task_id=? ORDER BY id DESC LIMIT 1", arrayOf(taskId.toString())).use { c ->
+            if (!c.moveToFirst()) null else org.json.JSONObject()
+                .put("id", c.getLong(0)).put("status", c.getString(1)).put("summary", c.getString(2))
+                .put("steps", org.json.JSONArray(c.getString(3))).put("startedAt", c.getLong(4))
+                .put("finishedAt", if (c.isNull(5)) org.json.JSONObject.NULL else c.getLong(5)).toString()
+        }
+
     fun addAutomation(name:String, description:String) {
         writableDatabase.execSQL("INSERT INTO automations(name,description,status,created_at) VALUES(?,?,'Draft',?)",
             arrayOf(name,description,System.currentTimeMillis()))

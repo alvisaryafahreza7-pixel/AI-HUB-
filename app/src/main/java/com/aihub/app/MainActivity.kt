@@ -330,8 +330,75 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 }
                             }
                         }
+                        Text("Local cloud foundation", style = MaterialTheme.typography.titleMedium)
+                        val cloudVault = remember(context) { CloudCredentialVault(context) }
+                        val cloudTasks = remember(context) { CloudTaskLedger(context) }
+                        var cloudProviderId by remember { mutableStateOf("composio") }
+                        var cloudSecretDraft by remember { mutableStateOf("") }
+                        var cloudVaultStatus by remember { mutableStateOf("Credentials are encrypted with an Android Keystore AES-GCM key on this device.") }
+                        var cloudTaskItems by remember { mutableStateOf(cloudTasks.all()) }
+                        Text("Provider registry: ${CloudProviderRegistry.providers.size} provider profiles across OAuth apps, compute, CI/CD, storage, databases, AI, and MCP.")
+                        OutlinedTextField(
+                            value = cloudProviderId,
+                            onValueChange = { cloudProviderId = it.trim() },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Provider ID (e.g. composio, cloudflare, github_actions)") },
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = cloudSecretDraft,
+                            onValueChange = { cloudSecretDraft = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Provider credential") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true
+                        )
+                        Button(onClick = {
+                            try {
+                                cloudVault.put(cloudProviderId, cloudSecretDraft)
+                                cloudSecretDraft = ""
+                                cloudVaultStatus = "Encrypted credential saved for " + cloudProviderId + ". No provider call was made."
+                            } catch (e: Exception) {
+                                cloudVaultStatus = "Could not save credential: " + (e.message ?: "invalid provider or credential")
+                            }
+                        }, enabled = cloudSecretDraft.isNotBlank() && CloudProviderRegistry.find(cloudProviderId) != null, modifier = Modifier.fillMaxWidth()) {
+                            Text("Save credential securely")
+                        }
+                        OutlinedButton(onClick = {
+                            cloudVault.remove(cloudProviderId)
+                            cloudVaultStatus = "Credential removed for " + cloudProviderId + "."
+                        }, enabled = cloudVault.isConnected(cloudProviderId), modifier = Modifier.fillMaxWidth()) { Text("Disconnect / remove credential") }
+                        Text(cloudVaultStatus, style = MaterialTheme.typography.bodySmall)
+                        Text("Configured providers", style = MaterialTheme.typography.titleSmall)
+                        CloudProviderRegistry.providers.forEach { provider ->
+                            Text(provider.name + " • " + provider.id + " • " + if (cloudVault.isConnected(provider.id)) "Credential saved" else "Not connected",
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text("Cloud task ledger", style = MaterialTheme.typography.titleSmall)
+                        Text("Tasks are recorded locally. No remote job is launched by this ledger.")
+                        OutlinedButton(onClick = {
+                            val task = CloudTask(
+                                id = java.util.UUID.randomUUID().toString(),
+                                providerId = cloudProviderId,
+                                operation = "manual_connection_check",
+                                state = CloudTaskState.QUEUED,
+                                createdAt = System.currentTimeMillis(),
+                                requiresCostApproval = true,
+                                costApproved = false
+                            )
+                            try {
+                                cloudTasks.add(task)
+                                cloudTaskItems = cloudTasks.all()
+                            } catch (e: Exception) {
+                                cloudVaultStatus = "Task could not be recorded: " + (e.message ?: "unknown error")
+                            }
+                        }, enabled = CloudProviderRegistry.find(cloudProviderId) != null, modifier = Modifier.fillMaxWidth()) { Text("Create approval-required cloud task (local only)") }
+                        cloudTaskItems.takeLast(10).asReversed().forEach { task ->
+                            Text("${task.providerId} • ${task.operation} • ${task.state} • Cost approval: ${if (task.costApproved) "approved" else "required"}",
+                                style = MaterialTheme.typography.bodySmall)
+                        }
                         Text("Implementation status", style = MaterialTheme.typography.titleMedium)
-                        Text("This screen is the cloud integration catalog and security contract. The existing Kilo AI provider, remote MCP client, and GitHub-based CI workflow are already separate foundations. OAuth/Composio, cloud compute execution, storage sync, cloud database sync, unified credential vault, cost metering, and cloud task orchestration still require provider-specific adapters and credentials.")
+                        Text("Implemented here: provider capability registry, Android Keystore AES-GCM encrypted credential storage, disconnect/remove, and a bounded local cloud task ledger with explicit cost-approval gating. Not yet implemented: live Composio OAuth/tool execution, provider-specific cloud compute/storage/database APIs, remote job dispatch, billing metering, and remote MCP execution. Those require provider adapters, backend configuration where secrets must not live in an APK, and real account/device integration tests.")
                     }
                     "Voice" -> {
                         Text("Voice Assistant", style = MaterialTheme.typography.titleMedium)

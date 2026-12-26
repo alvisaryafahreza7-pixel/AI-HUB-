@@ -1012,12 +1012,20 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                     Text(plan.steps)
                                     Text("Status: " + plan.status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                                     if (plan.status == "Draft") {
-                                        OutlinedButton(onClick = {
-                                            scope.launch {
-                                                withContext(Dispatchers.IO) { workspaceStore.updatePlanStatus(plan.id, "Approved — awaiting execution integration") }
-                                                commanderPlans = withContext(Dispatchers.IO) { workspaceStore.plans() }
-                                            }
-                                        }) { Text("Approve plan") }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedButton(onClick = {
+                                                scope.launch {
+                                                    withContext(Dispatchers.IO) { workspaceStore.updatePlanStatus(plan.id, CommanderPlanPolicy.APPROVED) }
+                                                    commanderPlans = withContext(Dispatchers.IO) { workspaceStore.plans() }
+                                                }
+                                            }) { Text("Approve plan") }
+                                            TextButton(onClick = {
+                                                scope.launch {
+                                                    withContext(Dispatchers.IO) { workspaceStore.updatePlanStatus(plan.id, "Cancelled") }
+                                                    commanderPlans = withContext(Dispatchers.IO) { workspaceStore.plans() }
+                                                }
+                                            }) { Text("Cancel") }
+                                        }
                                     }
                                 }
                             }

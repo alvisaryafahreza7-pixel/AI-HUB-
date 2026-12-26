@@ -164,10 +164,10 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     MaterialTheme(colorScheme = darkColorScheme()) {
         Scaffold(bottomBar = {
             NavigationBar {
-                listOf("Overview", "Chat", "Providers", "MCP", "Commander", "Memory", "Agents", "Skills", "Automation", "Integrations").forEach { item ->
+                listOf("Overview", "Chat", "Providers", "MCP", "Commander", "Memory", "Agents", "Skills", "Automation", "Integrations", "Cloud").forEach { item ->
                     NavigationBarItem(
                         selected = page == item, onClick = { page = item },
-                        icon = { Text(when(item) { "Overview" -> "⌂"; "Chat" -> "◉"; "Providers" -> "⚡"; "MCP" -> "⬡"; "Memory" -> "▤"; "Agents" -> "◈"; "Skills" -> "✦"; "Automation" -> "⏱"; "Integrations" -> "⌘"; else -> "◎" }) },
+                        icon = { Text(when(item) { "Overview" -> "⌂"; "Chat" -> "◉"; "Providers" -> "⚡"; "MCP" -> "⬡"; "Memory" -> "▤"; "Agents" -> "◈"; "Skills" -> "✦"; "Automation" -> "⏱"; "Integrations" -> "⌘"; "Cloud" -> "☁"; else -> "◎" }) },
                         label = { Text(item) }
                     )
                 }
@@ -296,6 +296,42 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                             }
                         }
                         Text("Termux currently supports one fixed read-only diagnostic command after you enable external app commands in Termux. No device policy is changed and no arbitrary shell input is exposed.")
+                    }
+                    "Cloud" -> {
+                        Text("External Cloud & Integration Hub", style = MaterialTheme.typography.titleMedium)
+                        Text("One control plane for external app connections, cloud compute, storage, databases, AI providers, and MCP services. Connections are on-demand; no cloud worker is started automatically.")
+                        Card {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Security defaults", style = MaterialTheme.typography.titleSmall)
+                                Text("• OAuth/API credentials must be supplied by the user through each provider's official authorization flow.")
+                                Text("• No paid compute, deployment, or data transfer starts without an explicit confirmation.")
+                                Text("• Provider secrets must not be stored in plain text or committed to the repository.")
+                                Text("• Cloud tasks are user-triggered and expose status, logs, and cancellation where supported.")
+                            }
+                        }
+                        Text("Integration catalog", style = MaterialTheme.typography.titleMedium)
+                        val cloudGroups = listOf(
+                            Triple("Composio", "OAuth-connected third-party apps and action tools", "Needs Composio account and API key"),
+                            Triple("Cloudflare Workers", "Serverless APIs, webhooks, and lightweight compute", "Needs Cloudflare account and scoped API token"),
+                            Triple("Google Cloud Run", "Containerized backend and batch workloads", "Needs Google Cloud project and credentials"),
+                            Triple("AWS", "Compute, object storage, and managed databases", "Needs AWS account and scoped credentials"),
+                            Triple("GitHub Actions", "Remote builds, tests, and deployment workflows", "GitHub connection available separately; workflow dispatch adapter pending"),
+                            Triple("Cloud Storage", "Drive, OneDrive, Dropbox, and object storage", "Provider-specific OAuth/API connection required"),
+                            Triple("Cloud Database", "Supabase, Firebase, and managed SQL/NoSQL", "Provider-specific project and credentials required"),
+                            Triple("AI Cloud Gateway", "Multiple OpenAI-compatible model providers and fallback", "Uses configured provider credentials"),
+                            Triple("Cloud MCP Gateway", "Remote MCP endpoints and tool discovery", "Uses per-server endpoint and optional bearer token")
+                        )
+                        cloudGroups.forEach { item ->
+                            Card {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(item.first, style = MaterialTheme.typography.titleSmall)
+                                    Text(item.second, style = MaterialTheme.typography.bodyMedium)
+                                    Text(item.third, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                }
+                            }
+                        }
+                        Text("Implementation status", style = MaterialTheme.typography.titleMedium)
+                        Text("This screen is the cloud integration catalog and security contract. The existing Kilo AI provider, remote MCP client, and GitHub-based CI workflow are already separate foundations. OAuth/Composio, cloud compute execution, storage sync, cloud database sync, unified credential vault, cost metering, and cloud task orchestration still require provider-specific adapters and credentials.")
                     }
                     "Voice" -> {
                         Text("Voice Assistant", style = MaterialTheme.typography.titleMedium)

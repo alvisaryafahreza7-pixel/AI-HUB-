@@ -11,7 +11,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
@@ -271,8 +270,9 @@ private fun streamChat(key: String, model: String, history: List<ChatMessage>, m
             if (!call.isCanceled) send(StreamEvent(error = "Stream failed: " + (e.message ?: "network error")))
         }
     }
-    awaitClose {
+    try {
+        worker.join()
+    } finally {
         call.cancel()
-        worker.cancel()
     }
 }

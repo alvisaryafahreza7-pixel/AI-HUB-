@@ -24,9 +24,15 @@ class TokenSaverTest {
 
     @Test
     fun preservesCodeFenceContentsAndIndentation() {
-        val input = "Contoh:\n\n\`\`\`kotlin\nfun main() {\n    println(\"A  B\")\n}\n\`\`\`\n  - item"
-        val expected = "Contoh:\n\n\`\`\`kotlin\nfun main() {\n    println(\"A  B\")\n}\n\`\`\`\n  - item"
-        assertEquals(expected, TokenSaver.optimizeInput(input))
+        val input = """Contoh:
+
+\`\`\`kotlin
+fun main() {
+    println("A  B")
+}
+\`\`\`
+  - item"""
+        assertEquals(input, TokenSaver.optimizeInput(input))
     }
 
     @Test

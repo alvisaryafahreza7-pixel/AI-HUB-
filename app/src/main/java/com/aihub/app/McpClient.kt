@@ -20,15 +20,6 @@ object McpClient {
         .build()
 
     fun connectAndListTools(server: McpServerConfig): McpConnectionResult {
-        val uri = URI(server.endpoint)
-        val scheme = uri.scheme?.lowercase()
-        val host = uri.host?.lowercase()
-        val localHost = host == "localhost" || host == "127.0.0.1" || host == "::1"
-        require(scheme == "https" || (scheme == "http" && localHost)) {
-            "Use HTTPS, or HTTP only for localhost/127.0.0.1."
-        }
-        require(host != null && uri.userInfo == null) { "Invalid MCP endpoint URL." }
-
         val initialize = JSONObject()
             .put("jsonrpc", "2.0")
             .put("id", 1)
@@ -95,6 +86,7 @@ object McpClient {
     private data class RpcResponse(val json: JSONObject, val sessionId: String?)
 
     private fun post(server: McpServerConfig, payload: JSONObject, sessionId: String?, protocol: String?): RpcResponse {
+        validateEndpoint(server.endpoint)
         val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
         val builder = Request.Builder().url(server.endpoint)
             .header("Accept", "application/json, text/event-stream")
@@ -128,12 +120,35 @@ object McpClient {
         }
     }
 
+    private fun validateEndpoint(endpoint: String) {
+        val uri = URI(endpoint)
+        val scheme = uri.scheme?.lowercase()
+        val host = uri.host?.lowercase()
+        val localHost = host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "[::1]"
+        require(uri.isAbsolute && host != null && uri.userInfo == null && uri.rawQuery == null && uri.rawFragment == null) {
+            "Invalid MCP endpoint URL."
+        }
+        require(scheme == "https" || (scheme == "http" && localHost)) {
+            "Use HTTPS, or HTTP only for localhost/127.0.0.1."
+        }
+    }
+
     private fun parseResponse(raw: String): JSONObject {
-        val text = if (raw.trimStart().startsWith("data:") || raw.contains("\ndata:")) {
-            raw.lineSequence().filter { it.startsWith("data:") }.joinToString("\n") { it.removePrefix("data:").trim() }
-        } else raw
-        if (text.isBlank()) return JSONObject()
-        return JSONObject(text)
+        if (raw.isBlank()) return JSONObject()
+        if (!raw.trimStart().startsWith("data:") && !raw.contains("\ndata:")) return JSONObject(raw)
+        val events = raw.split(Regex("\\r?\\n\\r?\\n"))
+        for (event in events) {
+            val data = event.lineSequence()
+                .filter { it.startsWith("data:") }
+                .joinToString("\n") { it.removePrefix("data:").trimStart() }
+            if (data.isBlank() || data == "[DONE]") continue
+            try {
+                return JSONObject(data)
+            } catch (_: Exception) {
+                // Ignore non-JSON SSE events and inspect the next event.
+            }
+        }
+        throw IllegalStateException("MCP server sent no valid JSON-RPC response event.")
     }
 
     private fun rpcError(json: JSONObject): String? {

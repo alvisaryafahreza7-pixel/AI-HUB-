@@ -491,7 +491,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                         Text(tool.name, style = MaterialTheme.typography.titleSmall)
                                         if (tool.description.isNotBlank()) Text(tool.description, style = MaterialTheme.typography.bodySmall)
                                         Text(if (tool.readOnly && !tool.destructive) "Server annotation: read-only" else "Execution disabled by safety policy", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
-                                        if (tool.readOnly && !tool.destructive) {
+                                        if (McpToolPolicy.isEligible(tool)) {
                                             OutlinedButton(onClick = {
                                                 selectedMcpTool = tool.name
                                                 toolArguments = "{}"
@@ -508,7 +508,8 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 Button(onClick = {
                                     val server = mcpServers.firstOrNull { it.endpoint == connectedMcpServer }
                                     if (server == null) { toolCallResult = "Reconnect to the MCP server first."; return@Button }
-                                    if (!selectedTool.readOnly || selectedTool.destructive) { toolCallResult = "This tool is blocked by the safety policy."; return@Button }
+                                    if (!McpToolPolicy.isEligible(selectedTool)) { toolCallResult = "This tool is blocked by the safety policy."; return@Button }
+                                    if (toolArguments.length > McpToolPolicy.MAX_ARGUMENT_CHARS) { toolCallResult = "Arguments exceed the safety limit."; return@Button }
                                     try { JSONObject(toolArguments) } catch (_: Exception) { toolCallResult = "Arguments must be a valid JSON object."; return@Button }
                                     busy = true
                                     toolCallResult = "Calling tool..."

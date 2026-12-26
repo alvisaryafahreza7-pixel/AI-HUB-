@@ -7,12 +7,19 @@ import org.json.JSONObject
 object McpToolPolicy {
     const val MAX_TOOLS = 12
     const val MAX_CALLS_PER_TURN = 3
+    const val MAX_TOOL_ROUNDS = 3
+    const val MAX_TOTAL_CALLS_PER_TURN = 6
     const val MAX_ARGUMENT_CHARS = 8_000
     const val MAX_RESULT_CHARS = 5_000
     private const val MAX_SCHEMA_CHARS = 12_000
 
     private val safePrefix = Regex("^(search|list|get|read|fetch|query|lookup|status|info|describe)([._-].*)?$")
     private val blocked = Regex("(shell|exec|terminal|command|delete|remove|write|edit|update|create|upload|download|send|purchase|payment|device|adb|install|uninstall|run|launch|execute|control|input|press|tap|click)")
+
+    fun allowedCallsForRound(requested: Int, completed: Int): Int {
+        if (requested <= 0 || completed >= MAX_TOTAL_CALLS_PER_TURN) return 0
+        return minOf(requested, MAX_CALLS_PER_TURN, MAX_TOTAL_CALLS_PER_TURN - completed)
+    }
 
     fun isSafeReadOnlyName(name: String): Boolean {
         val normalized = name.lowercase()

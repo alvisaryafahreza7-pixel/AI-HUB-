@@ -35,15 +35,16 @@ Provide one on-demand integration control plane for third-party SaaS actions, cl
 - Existing Kilo-compatible AI provider is an AI API foundation.
 - Existing remote MCP client is an MCP foundation.
 - Existing GitHub Actions workflow runs unit tests/lint on pushes and supports manual debug APK packaging.
-- The Cloud screen includes a real, user-confirmed GitHub Actions workflow-dispatch adapter. It uses a token saved in the Android Keystore-backed vault, validates repository/workflow/branch input, and sends a single HTTPS dispatch request; it does not poll continuously.
-- The Android CI workflow supports `workflow_dispatch`; the workflow runs tests/lint and packages a debug APK only after successful checks.
+- The Cloud screen includes a real, user-confirmed GitHub Actions workflow-dispatch adapter. It uses a token saved in the Android Keystore-backed vault, validates repository/workflow/branch input, and sends a single HTTPS dispatch request.
+- The Cloud screen also includes a one-shot latest-run status lookup with a bounded response size. It does not poll continuously or create a background worker.
+- The Android CI workflow supports `workflow_dispatch`; the workflow runs tests/lint and packages a debug APK only after successful checks, then publishes the APK as a workflow artifact.
 - The remaining Cloud screen entries are still catalog/security contracts, not claims that every provider is connected.
 - Composio OAuth, cloud compute adapters, cloud storage/database sync, unified credential vault, metering, and task orchestration remain implementation work.
 
 ## Delivery order
 1. Provider registry, secure credential vault, connection lifecycle.
 2. Composio OAuth and first read-only SaaS actions.
-3. GitHub Actions workflow dispatch (implemented) and run/artifact status retrieval (next).
+3. GitHub Actions workflow dispatch and one-shot latest-run status retrieval (implemented); artifact listing/download is next.
 4. Cloudflare Workers adapter, then Cloud Run/AWS job adapters.
 5. Storage adapters and user-selected file sync.
 6. Database adapters and scoped sync.

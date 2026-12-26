@@ -1,6 +1,7 @@
 package com.aihub.app
 
 import android.os.Bundle
+import android.annotation.SuppressLint
 import android.app.role.RoleManager
 import android.content.Intent
 import android.speech.RecognizerIntent
@@ -56,6 +57,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@SuppressLint("NewApi")
 @Composable
 private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore: ChatHistoryStore, workspaceStore: WorkspaceStore, agentStore: AgentAutomationStore, initialSharedText: String = "") {
     val scope = rememberCoroutineScope()

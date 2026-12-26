@@ -98,6 +98,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var commanderPlans by remember { mutableStateOf(emptyList<CommanderPlan>()) }
     var agentRecords by remember { mutableStateOf(emptyList<AgentRecord>()) }
     var agentTasks by remember { mutableStateOf(emptyList<AgentTaskRecord>()) }
+    var taskExecutionHistory by remember { mutableStateOf(emptyMap<Long, String>()) }
     var agentTaskTitle by remember { mutableStateOf("") }
     var agentTaskDetails by remember { mutableStateOf("") }
     var agentTaskAssignee by remember { mutableStateOf("main") }
@@ -177,6 +178,12 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
         agentTasks = withContext(Dispatchers.IO) { agentStore.agentTasks() }
         skillRecords = withContext(Dispatchers.IO) { agentStore.skills() }
         automationRecords = withContext(Dispatchers.IO) { agentStore.automations() }
+    }
+
+    LaunchedEffect(agentTasks) {
+        taskExecutionHistory = withContext(Dispatchers.IO) {
+            agentTasks.mapNotNull { task -> agentStore.latestTaskExecutionJson(task.id)?.let { task.id to it } }.toMap()
+        }
     }
 
     fun connectMcp(server: McpServerConfig) {
@@ -1149,6 +1156,15 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                     Text(task.details.ifBlank { "No additional brief." }, style = MaterialTheme.typography.bodySmall)
                                     val assignedName = agentRecords.firstOrNull { it.id == task.assigneeId }?.name ?: task.assigneeId
                                     Text("Assigned: " + assignedName + " • " + task.status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                    val executionJson = taskExecutionHistory[task.id]
+                                    if (executionJson != null) {
+                                        val execution = JSONObject(executionJson)
+                                        val stepArray = execution.optJSONArray("steps") ?: JSONArray()
+                                        Text("Last execution: " + execution.optString("status") + " • " + execution.optString("summary"), style = MaterialTheme.typography.bodySmall)
+                                        Text(stepArray.length().toString() + " recorded steps • Started " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(execution.optLong("startedAt"))), style = MaterialTheme.typography.labelSmall)
+                                    } else {
+                                        Text("Execution history: No execution recorded.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                    }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         val nextAction = when (task.status) {
                                             "Draft" -> "Approved"
@@ -1161,10 +1177,10 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                         if (nextAction != null) {
                                             val actionLabel = when (task.status) {
                                                 "Draft" -> "Approve"
-                                                "Approved" -> "Start tracking"
-                                                "Blocked" -> "Resume tracking"
-                                                "Failed" -> "Retry tracking"
-                                                else -> "Mark complete"
+                                                "Approved" -> "Set in progress (manual)"
+                                                "Blocked" -> "Resume status (manual)"
+                                                "Failed" -> "Re-approve (manual)"
+                                                else -> "Confirm complete manually"
                                             }
                                             Button(onClick = {
                                                 scope.launch {

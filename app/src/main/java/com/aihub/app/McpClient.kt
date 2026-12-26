@@ -75,7 +75,7 @@ object McpClient {
     }
 
     fun callReadOnlyTool(server: McpServerConfig, sessionId: String?, protocol: String, toolName: String, argumentsJson: String): String {
-        require(isAllowedReadOnlyTool(toolName)) { "This tool is outside the read-only allowlist." }
+        require(McpToolPolicy.isSafeReadOnlyName(toolName)) { "This tool is outside the read-only allowlist." }
         val args = JSONObject(argumentsJson)
         val request = JSONObject()
             .put("jsonrpc", "2.0")

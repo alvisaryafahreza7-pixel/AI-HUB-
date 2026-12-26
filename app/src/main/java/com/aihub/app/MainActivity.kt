@@ -322,7 +322,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                             ) { Text("Read delegated DPM scopes") }
                             Text(dhizukuScopesStatus, style = MaterialTheme.typography.bodySmall)
                             IntegrationStatusCard("Termux", snapshot.termuxInstalled, snapshot.termuxInstalled,
-                                if (snapshot.termuxInstalled) "Installed. Command bridge is not enabled in this build." else "Not detected.")
+                                if (snapshot.termuxInstalled) "Installed. On-demand read-only connection check is available; Termux does not need a permanent background service." else "Not detected.")
                             Text("Termux diagnostic: runs only the fixed, read-only `id` command in a visible Termux session. No arbitrary command input is accepted.", style = MaterialTheme.typography.bodySmall)
                             Button(
                                 onClick = {
@@ -333,7 +333,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                             ) { Text("Run safe Termux connection check") }
                             Text(termuxCommandStatus, style = MaterialTheme.typography.bodySmall)
                             IntegrationStatusCard("AndroidHarness", snapshot.androidHarnessInstalled, snapshot.androidHarnessInstalled,
-                                if (snapshot.androidHarnessInstalled) "Installed. Existing Harness service remains separately managed." else "Not detected.")
+                                if (snapshot.androidHarnessInstalled) "Installed. AI Hub can open Harness; its existing service remains separately managed." else "Not detected.")
                             IntegrationStatusCard("Device Policy Manager", snapshot.deviceOwnerPackage != null || snapshot.thisAppIsDeviceOwner,
                                 snapshot.deviceOwnerPackage != null || snapshot.thisAppIsDeviceOwner,
                                 when {
@@ -348,6 +348,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 OutlinedButton(onClick = { SystemIntegrationBridge.openPackage(context, "moe.shizuku.privileged.api") }) { Text("Shizuku") }
                                 OutlinedButton(onClick = { SystemIntegrationBridge.openPackage(context, "com.rosan.dhizuku") }) { Text("Dhizuku") }
                                 OutlinedButton(onClick = { SystemIntegrationBridge.openPackage(context, "com.termux") }) { Text("Termux") }
+                                OutlinedButton(onClick = { SystemIntegrationBridge.openPackage(context, "com.androidharness.app") }, enabled = snapshot.androidHarnessInstalled) { Text("AndroidHarness") }
                             }
                         }
                         Text("Termux currently supports one fixed read-only diagnostic command after you enable external app commands in Termux. No device policy is changed and no arbitrary shell input is exposed.")

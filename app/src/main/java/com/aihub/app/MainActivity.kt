@@ -721,7 +721,7 @@ private fun streamChat(key: String, model: String, history: List<ChatMessage>, m
                 if (!shouldRetry) break
             }
         } catch (e: Exception) {
-            if (!activeCall?.isCanceled().orFalse()) {
+            if (activeCall?.isCanceled() != true) {
                 send(StreamEvent(error = "Stream failed: " + (e.message ?: "network error")))
             }
         } finally {

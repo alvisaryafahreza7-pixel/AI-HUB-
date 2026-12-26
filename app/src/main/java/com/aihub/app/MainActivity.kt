@@ -94,6 +94,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var integrationSnapshot by remember { mutableStateOf<SystemIntegrationSnapshot?>(null) }
     var integrationStatus by remember { mutableStateOf("Not checked yet") }
     var shizukuPermissionStatus by remember { mutableStateOf("Permission not requested") }
+    var termuxCommandStatus by remember { mutableStateOf("No Termux command has been run.") }
     val shizukuPermissionListener = remember {
         Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
             if (requestCode == 7401) {
@@ -267,6 +268,15 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 if (snapshot.dhizukuConnected) "Service connected • Permission ${if (snapshot.dhizukuPermissionGranted) "granted" else "not granted"}" else "Installed: ${snapshot.dhizukuInstalled}. Device Owner delegation is not connected.")
                             IntegrationStatusCard("Termux", snapshot.termuxInstalled, snapshot.termuxInstalled,
                                 if (snapshot.termuxInstalled) "Installed. Command bridge is not enabled in this build." else "Not detected.")
+                            Text("Termux diagnostic: runs only the fixed, read-only `id` command in a visible Termux session. No arbitrary command input is accepted.", style = MaterialTheme.typography.bodySmall)
+                            Button(
+                                onClick = {
+                                    termuxCommandStatus = TermuxCommandBridge.runIdentityCheck(context)
+                                },
+                                enabled = snapshot.termuxInstalled,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Run safe Termux connection check") }
+                            Text(termuxCommandStatus, style = MaterialTheme.typography.bodySmall)
                             IntegrationStatusCard("AndroidHarness", snapshot.androidHarnessInstalled, snapshot.androidHarnessInstalled,
                                 if (snapshot.androidHarnessInstalled) "Installed. Existing Harness service remains separately managed." else "Not detected.")
                             IntegrationStatusCard("Device Policy Manager", snapshot.deviceOwnerPackage != null || snapshot.thisAppIsDeviceOwner,
@@ -285,7 +295,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 OutlinedButton(onClick = { SystemIntegrationBridge.openPackage(context, "com.termux") }) { Text("Termux") }
                             }
                         }
-                        Text("Termux command execution, Shizuku shell/UserService, Dhizuku delegated DPM operations, and third-party app adapters are separate integration steps. This screen does not run shell commands or change device policies.")
+                        Text("Termux currently supports one fixed read-only diagnostic command after you enable external app commands in Termux. No device policy is changed and no arbitrary shell input is exposed.")
                     }
                     "Voice" -> {
                         Text("Voice Assistant", style = MaterialTheme.typography.titleMedium)

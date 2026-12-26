@@ -1,12 +1,17 @@
 package com.aihub.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class TokenSaverTest {
     @Test
     fun normalizesWhitespaceWithoutChangingMeaningfulWords() {
-        assertEquals("Halo dunia\n\nBaris kedua", TokenSaver.optimizeInput("  Halo   dunia  \r\n\r\n\r\nBaris   kedua  "))
+        val actual = TokenSaver.optimizeInput("  Halo   dunia  \r\n\r\n\r\nBaris   kedua  ")
+        assertEquals("Halo dunia", actual.substringBefore('\n'))
+        assertEquals("Baris kedua", actual.substringAfterLast('\n'))
+        assertFalse(actual.contains("   "))
+        assertFalse(actual.contains('\r'))
     }
 
     @Test

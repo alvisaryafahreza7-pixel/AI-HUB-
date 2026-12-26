@@ -1,6 +1,7 @@
 package com.aihub.app
 
 import android.os.Bundle
+import android.app.role.RoleManager
 import android.content.Intent
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
@@ -143,6 +144,15 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
             voiceStatus = "Speech recognized. Review the text before sending it."
         } else {
             voiceStatus = "No speech text returned. You can try again or type instead."
+        }
+    }
+    var assistantRoleStatus by remember { mutableStateOf("Default assistant role has not been checked.") }
+    val assistantRoleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val roleManager = context.getSystemService(RoleManager::class.java)
+        assistantRoleStatus = when {
+            roleManager == null -> "Android Role Manager is unavailable."
+            roleManager.isRoleHeld(RoleManager.ROLE_ASSISTANT) -> "AI HUB is selected as the default digital assistant."
+            else -> "AI HUB was not selected as the default digital assistant."
         }
     }
     val textToSpeech = remember(context) {
@@ -328,6 +338,30 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                     "Integrations" -> {
                         Text("Android system integrations", style = MaterialTheme.typography.titleMedium)
                         Text("Connection and permission status only. Privileged actions remain unavailable until separately reviewed and explicitly approved.")
+                        val roleManager = if (android.os.Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
+                        val assistantRoleAvailable = roleManager?.isRoleAvailable(RoleManager.ROLE_ASSISTANT) == true
+                        val assistantRoleHeld = roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true
+                        Text("Default Digital Assistant", style = MaterialTheme.typography.titleSmall)
+                        Text(if (assistantRoleHeld) "AI HUB currently holds the Android assistant role." else "Android controls the default assistant selection. Requesting the role opens the system confirmation screen.")
+                        Button(
+                            onClick = {
+                                try {
+                                    val manager = context.getSystemService(RoleManager::class.java)
+                                    if (manager == null || !manager.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
+                                        assistantRoleStatus = "The assistant role is not available on this Android device."
+                                    } else if (manager.isRoleHeld(RoleManager.ROLE_ASSISTANT)) {
+                                        assistantRoleStatus = "AI HUB is already the default digital assistant."
+                                    } else {
+                                        assistantRoleLauncher.launch(manager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT))
+                                    }
+                                } catch (e: Exception) {
+                                    assistantRoleStatus = "Could not request assistant role: " + (e.message ?: "unknown error")
+                                }
+                            },
+                            enabled = assistantRoleAvailable && !assistantRoleHeld,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (assistantRoleHeld) "Default assistant enabled" else "Set AI HUB as default assistant") }
+                        Text(assistantRoleStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         Button(onClick = {
                             integrationStatus = "Checking installed services..."
                             scope.launch {

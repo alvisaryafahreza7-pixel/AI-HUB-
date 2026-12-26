@@ -58,7 +58,11 @@ object ContextBuilder {
             val message = history[index]
             val cap = charCaps[index]
             if (cap != null && message.content.length > cap) {
-                message.copy(content = "[Earlier part omitted from model context; full message remains saved.]\n" + message.content.takeLast(cap))
+                // Keep the truncation marker inside the allocated token estimate.
+                val marker = "…\\n"
+                val tailChars = ((cap / 4) - 1).coerceAtLeast(0) * 4
+                val compact = if (tailChars == 0) "…" else marker + message.content.takeLast(tailChars)
+                message.copy(content = compact)
             } else message
         }
     }

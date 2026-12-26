@@ -151,8 +151,9 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                             val rawQuestion = prompt.trim()
                             if (rawQuestion.startsWith("/")) {
                                 when (rawQuestion.substringBefore(" ").lowercase()) {
-                                    "/help" -> chatStatus = "Commands: /compact, /usage, /help."
+                                    "/help" -> chatStatus = "Commands: /compact, /usage, /saver, /help."
                                     "/usage" -> chatStatus = "Local archive: " + messages.size + " messages • Approximate archive tokens: " + estimateTokens(messages.joinToString(" ") { it.content })
+                                    "/saver" -> chatStatus = "Input cleanup: enabled • Context selection: enabled • Output efficiency guidance: enabled • Automatic MCP tool calling: not enabled yet."
                                     "/compact" -> {
                                         val compacted = ContextBuilder.build(messages, messages.lastOrNull { it.role == "user" }?.content.orEmpty(), 12000)
                                         chatStatus = "Context preview: " + compacted.size + " messages • about " + estimateTokens(compacted.joinToString(" ") { it.content }) + " tokens. Original history remains unchanged."
@@ -168,7 +169,8 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                             if (model.isBlank() || question.isBlank()) { chatStatus = "Enter a model ID and message"; return@Button }
                             if (question.length > 10000) { chatStatus = "Message is too long. Keep it under 10,000 characters."; return@Button }
                             if (outputLimit == null || outputLimit !in 256..8192) { chatStatus = "Set output tokens between 256 and 8192."; return@Button }
-                            val updatedHistory = messages + ChatMessage("user", question)
+                            // Preserve the exact original user text in the local archive.
+                            val updatedHistory = messages + ChatMessage("user", rawQuestion)
                             messages = updatedHistory
                             prompt = ""
                             streamingText = ""
@@ -178,10 +180,14 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                             scope.launch {
                                 val responseText = StringBuilder()
                                 try {
-                                    withContext(Dispatchers.IO) { chatStore.append("user", question) }
-                                    val selectedContext = ContextBuilder.build(updatedHistory, question, 12000)
+                                    withContext(Dispatchers.IO) { chatStore.append("user", rawQuestion) }
+                                    val requestHistory = updatedHistory.mapIndexed { index, item -> if (index == updatedHistory.lastIndex && item.role == "user") item.copy(content = question) else item }
+                                    val selectedContext = ContextBuilder.build(requestHistory, question, 12000)
                                     val requestContext = listOf(ChatMessage("system", TokenSaver.outputDirective)) + selectedContext
-                                    tokenStatus = "Input normalized • Archive: " + updatedHistory.size + " messages • Sent context: about " + estimateTokens(requestContext.joinToString(" ") { it.content }) + " tokens"
+                                    val rawEstimate = estimateTokens(rawQuestion)
+                                    val optimizedEstimate = estimateTokens(question)
+                                    val savedEstimate = (rawEstimate - optimizedEstimate).coerceAtLeast(0)
+                                    tokenStatus = "Archive: " + updatedHistory.size + " messages • Input estimate: " + rawEstimate + " → " + optimizedEstimate + " • Context sent: about " + estimateTokens(requestContext.joinToString(" ") { it.content }) + " tokens • Input saved: " + savedEstimate"
                                     streamChat(apiKey, model.trim(), requestContext, outputLimit).collect { event ->
                                         if (event.delta != null) {
                                             responseText.append(event.delta)
@@ -213,7 +219,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         }
                         Text(chatStatus, color = MaterialTheme.colorScheme.secondary)
                         Text(tokenStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                        Text("Token Saver: conservative input cleanup, context compaction, concise-output guidance. Commands: /compact, /usage, /help. Full local history is preserved. MCP tool-call optimization is not yet connected to the chat agent.")
+                        Text("Token Saver: conservative input cleanup, relevance-based context selection, concise-output guidance. Original user messages remain unchanged in the archive. Commands: /compact, /usage, /saver, /help. MCP calls are currently manual and read-only.")
                     }
                     "Providers" -> {
                         Text("Kilo AI Gateway", style = MaterialTheme.typography.titleMedium)

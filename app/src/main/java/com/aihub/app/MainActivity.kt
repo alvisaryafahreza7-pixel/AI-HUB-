@@ -153,7 +153,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
         historyLoaded = true
         memoryItems = withContext(Dispatchers.IO) { workspaceStore.memories() }
         commanderPlans = withContext(Dispatchers.IO) { workspaceStore.plans() }
-        agentRecords = listOf(AgentRecord("main", "Main Agent", "Owns task planning and approval flow.", "Active"), AgentRecord("research", "Research Specialist", "Research and source synthesis profile.", "Available on demand"), AgentRecord("builder", "Builder Specialist", "Implementation and verification profile.", "Available on demand"))
+        agentRecords = AgentOrchestrator.defaultProfiles
         skillRecords = withContext(Dispatchers.IO) { agentStore.skills() }
         automationRecords = withContext(Dispatchers.IO) { agentStore.automations() }
     }

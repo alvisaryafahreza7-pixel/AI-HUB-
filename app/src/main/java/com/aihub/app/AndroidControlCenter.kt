@@ -2,6 +2,7 @@ package com.aihub.app
 
 import android.content.Context
 import android.content.Intent
+import android.app.NotificationManager
 import android.media.AudioManager
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -31,6 +32,39 @@ object AndroidControlCenter {
         if (Build.VERSION.SDK_INT >= 29) Intent(Settings.Panel.ACTION_WIFI) else Intent(Settings.ACTION_WIFI_SETTINGS))
 
     fun openBluetooth(context: Context): Boolean = open(context, Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+
+    fun autoRotateEnabled(context: Context): Boolean = runCatching {
+        Settings.System.getInt(context.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
+    }.getOrDefault(false)
+
+    fun setAutoRotate(context: Context, enabled: Boolean): Boolean {
+        if (!canWriteSettings(context)) return false
+        return runCatching {
+            Settings.System.putInt(context.contentResolver, Settings.System.ACCELEROMETER_ROTATION, if (enabled) 1 else 0)
+        }.getOrDefault(false)
+    }
+
+    fun canControlDoNotDisturb(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 23) return false
+        return (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+            .isNotificationPolicyAccessGranted
+    }
+
+    fun doNotDisturbEnabled(context: Context): Boolean = runCatching {
+        if (Build.VERSION.SDK_INT < 23 || !canControlDoNotDisturb(context)) false
+        else (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+            .currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_NONE
+    }.getOrDefault(false)
+
+    fun setDoNotDisturb(context: Context, enabled: Boolean): Boolean {
+        if (Build.VERSION.SDK_INT < 23 || !canControlDoNotDisturb(context)) return false
+        return runCatching {
+            (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+                .setInterruptionFilter(if (enabled) NotificationManager.INTERRUPTION_FILTER_NONE
+                    else NotificationManager.INTERRUPTION_FILTER_ALL)
+            true
+        }.getOrDefault(false)
+    }
 
     fun openRotation(context: Context): Boolean = open(context, Intent(Settings.ACTION_DISPLAY_SETTINGS))
 
@@ -83,7 +117,10 @@ fun AndroidControlCenterPanel() {
     val maxVolume = remember(context) { AndroidControlCenter.maxMusicVolume(context) }
     var volume by remember(context) { mutableFloatStateOf(AndroidControlCenter.musicVolume(context).toFloat()) }
     var brightness by remember(context) { mutableFloatStateOf(AndroidControlCenter.brightness(context).toFloat()) }
-    var message by remember { androidx.compose.runtime.mutableStateOf("Volume control is available. System brightness requires Modify system settings access.") }
+    var message by remember { androidx.compose.runtime.mutableStateOf("Volume control is available. Grant the relevant Android access to enable direct system controls.") }
+    var autoRotate by remember(context) { mutableStateOf(AndroidControlCenter.autoRotateEnabled(context)) }
+    var dndEnabled by remember(context) { mutableStateOf(AndroidControlCenter.doNotDisturbEnabled(context)) }
+    var dndAccess by remember(context) { mutableStateOf(AndroidControlCenter.canControlDoNotDisturb(context)) }
     val canWrite = AndroidControlCenter.canWriteSettings(context)
 
     Text("Android Control Center", style = MaterialTheme.typography.titleMedium)
@@ -116,12 +153,54 @@ fun AndroidControlCenterPanel() {
             }
         }
     }
+    Text("Direct system controls", style = MaterialTheme.typography.titleMedium)
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Auto-rotate • " + if (autoRotate) "On" else "Off", style = MaterialTheme.typography.titleSmall)
+            Button(onClick = {
+                if (!AndroidControlCenter.canWriteSettings(context)) {
+                    message = if (AndroidControlCenter.requestWriteSettings(context)) "Approve Modify system settings, return, then refresh."
+                    else "Android settings page is unavailable."
+                } else {
+                    val changed = AndroidControlCenter.setAutoRotate(context, !autoRotate)
+                    autoRotate = AndroidControlCenter.autoRotateEnabled(context)
+                    message = if (changed) "Auto-rotate updated." else "Could not update auto-rotate."
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Text(if (autoRotate) "Turn auto-rotate off" else "Turn auto-rotate on") }
+        }
+    }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Do Not Disturb • " + if (!dndAccess) "Access needed" else if (dndEnabled) "On" else "Off",
+                style = MaterialTheme.typography.titleSmall)
+            Button(onClick = {
+                if (!AndroidControlCenter.canControlDoNotDisturb(context)) {
+                    message = if (AndroidControlCenter.openDoNotDisturb(context)) "Grant Notification Policy Access, return, then refresh."
+                    else "Android access settings are unavailable."
+                } else {
+                    val changed = AndroidControlCenter.setDoNotDisturb(context, !dndEnabled)
+                    dndEnabled = AndroidControlCenter.doNotDisturbEnabled(context)
+                    message = if (changed) "Do Not Disturb updated." else "Could not update Do Not Disturb."
+                }
+            }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (!dndAccess) "Grant DND access" else if (dndEnabled) "Turn DND off" else "Turn DND on")
+            }
+            OutlinedButton(onClick = {
+                dndAccess = AndroidControlCenter.canControlDoNotDisturb(context)
+                dndEnabled = AndroidControlCenter.doNotDisturbEnabled(context)
+                autoRotate = AndroidControlCenter.autoRotateEnabled(context)
+                brightness = AndroidControlCenter.brightness(context).toFloat()
+                message = "System control states refreshed."
+            }, modifier = Modifier.fillMaxWidth()) { Text("Refresh system control states") }
+            Text("Requires Android Notification Policy Access. Android displays the system consent screen.")
+        }
+    }
     Text("System panels", style = MaterialTheme.typography.titleMedium)
     listOf(
         "Wi-Fi" to { AndroidControlCenter.openWifi(context) },
         "Bluetooth" to { AndroidControlCenter.openBluetooth(context) },
-        "Rotation & display" to { AndroidControlCenter.openRotation(context) },
-        "Do Not Disturb access" to { AndroidControlCenter.openDoNotDisturb(context) }
+        "Display settings" to { AndroidControlCenter.openRotation(context) },
+        "Do Not Disturb access settings" to { AndroidControlCenter.openDoNotDisturb(context) }
     ).forEach { (label, action) ->
         OutlinedButton(onClick = {
             message = if (action()) "Opened Android settings: $label" else "This settings panel is unavailable on this device."

@@ -187,7 +187,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                     val rawEstimate = estimateTokens(rawQuestion)
                                     val optimizedEstimate = estimateTokens(question)
                                     val savedEstimate = (rawEstimate - optimizedEstimate).coerceAtLeast(0)
-                                    tokenStatus = "Archive: " + updatedHistory.size + " messages • Input estimate: " + rawEstimate + " → " + optimizedEstimate + " • Context sent: about " + estimateTokens(requestContext.joinToString(" ") { it.content }) + " tokens • Input saved: " + savedEstimate"
+                                    tokenStatus = "Archive: " + updatedHistory.size + " messages • Input estimate: " + rawEstimate + " → " + optimizedEstimate + " • Context sent: about " + estimateTokens(requestContext.joinToString(" ") { it.content }) + " tokens • Input saved: " + savedEstimate
                                     streamChat(apiKey, model.trim(), requestContext, outputLimit).collect { event ->
                                         if (event.delta != null) {
                                             responseText.append(event.delta)

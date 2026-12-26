@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import rikka.shizuku.Shizuku
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -92,6 +93,18 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var browserStatus by remember { mutableStateOf("Ready to open a web page in your installed browser.") }
     var integrationSnapshot by remember { mutableStateOf<SystemIntegrationSnapshot?>(null) }
     var integrationStatus by remember { mutableStateOf("Not checked yet") }
+    var shizukuPermissionStatus by remember { mutableStateOf("Permission not requested") }
+    val shizukuPermissionListener = remember {
+        Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+            if (requestCode == 7401) {
+                shizukuPermissionStatus = if (grantResult == android.content.pm.PackageManager.PERMISSION_GRANTED) "Shizuku permission granted." else "Shizuku permission denied."
+            }
+        }
+    }
+    DisposableEffect(shizukuPermissionListener) {
+        Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
+        onDispose { Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener) }
+    }
     var voiceTranscript by remember { mutableStateOf("") }
     var voiceStatus by remember { mutableStateOf("Voice input uses the Android speech recognition service.") }
     var ttsReady by remember { mutableStateOf(false) }
@@ -231,6 +244,25 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         } else {
                             IntegrationStatusCard("Shizuku", snapshot.shizukuInstalled, snapshot.shizukuBinderAlive,
                                 if (snapshot.shizukuBinderAlive) "Binder available • UID ${snapshot.shizukuUid ?: "unknown"} • App permission ${if (snapshot.shizukuPermissionGranted) "granted" else "not granted"}" else "Installed: ${snapshot.shizukuInstalled}. Start its service to connect.")
+                            Text(shizukuPermissionStatus, style = MaterialTheme.typography.bodySmall)
+                            Button(
+                                onClick = {
+                                    try {
+                                        when {
+                                            !Shizuku.pingBinder() -> shizukuPermissionStatus = "Shizuku service is not running. Start it in Shizuku first."
+                                            Shizuku.checkSelfPermission() == android.content.pm.PackageManager.PERMISSION_GRANTED -> shizukuPermissionStatus = "Shizuku permission already granted."
+                                            else -> {
+                                                shizukuPermissionStatus = "Waiting for Shizuku permission approval..."
+                                                Shizuku.requestPermission(7401)
+                                            }
+                                        }
+                                    } catch (e: Exception) {
+                                        shizukuPermissionStatus = "Could not request permission: " + (e.message ?: "unknown error")
+                                    }
+                                },
+                                enabled = snapshot.shizukuInstalled && snapshot.shizukuBinderAlive,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Request Shizuku permission") }
                             IntegrationStatusCard("Dhizuku", snapshot.dhizukuInstalled, snapshot.dhizukuConnected,
                                 if (snapshot.dhizukuConnected) "Service connected • Permission ${if (snapshot.dhizukuPermissionGranted) "granted" else "not granted"}" else "Installed: ${snapshot.dhizukuInstalled}. Device Owner delegation is not connected.")
                             IntegrationStatusCard("Termux", snapshot.termuxInstalled, snapshot.termuxInstalled,

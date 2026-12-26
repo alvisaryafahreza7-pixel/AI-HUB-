@@ -92,7 +92,8 @@ class AgentAutomationStore(context: Context) : SQLiteOpenHelper(context.applicat
 object AgentOrchestrator {
     // These are honest local registry entries, not claims that external apps are connected.
     val defaultProfiles = listOf(
-        AgentRecord("main", "Main Agent", "Owns task planning, coordination, and approval flow.", "Active"),
+        AgentRecord("chatgpt-commander", "ChatGPT Main Commander", "Top-level planning and direction role. A live in-app connection requires a separately configured secure API or connector.", "External — not linked"),
+        AgentRecord("main", "AI HUB Main Agent", "Local execution coordinator. Receives approved plans and coordinates available tools.", "Active"),
         AgentRecord("androidharness", "AndroidHarness", "Candidate Android device-control agent. Requires a verified adapter and user permission.", "Not connected"),
         AgentRecord("lyra", "Lyra Code", "Candidate coding agent. Requires a verified local or remote bridge.", "Not connected"),
         AgentRecord("opencode", "OpenCode", "Candidate coding agent. Requires a verified provider and bridge.", "Not connected"),

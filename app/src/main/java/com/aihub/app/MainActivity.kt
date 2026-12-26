@@ -1039,14 +1039,14 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         Text("Tasks are stored on this device. Approval records authorization only; marking a task complete is a manual confirmation, not proof of external agent execution.")
                         OutlinedTextField(value = agentTaskTitle, onValueChange = { agentTaskTitle = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Task title") }, singleLine = true)
                         OutlinedTextField(value = agentTaskDetails, onValueChange = { agentTaskDetails = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Task brief / expected result") }, minLines = 2, maxLines = 4)
-                        Text("Assign profile", style = MaterialTheme.typography.labelMedium)
+                        Text("Assign profile (only active or connected agents can receive tasks)", style = MaterialTheme.typography.labelMedium)
                         agentRecords.forEach { profile ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Column(Modifier.weight(1f)) {
                                     Text(profile.name, style = MaterialTheme.typography.bodyMedium)
                                     Text(profile.status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                                 }
-                                RadioButton(selected = agentTaskAssignee == profile.id, onClick = { agentTaskAssignee = profile.id })
+                                RadioButton(selected = agentTaskAssignee == profile.id, enabled = AgentOrchestrator.canAssign(profile.id), onClick = { agentTaskAssignee = profile.id })
                             }
                         }
                         Button(onClick = {

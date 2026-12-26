@@ -7,6 +7,12 @@ import android.database.sqlite.SQLiteOpenHelper
 data class MemoryItem(val id: Long, val content: String, val createdAt: Long)
 data class CommanderPlan(val id: Long, val goal: String, val steps: String, val status: String)
 
+object CommanderPlanPolicy {
+    const val APPROVED = "Approved — awaiting execution integration"
+    fun canTransition(from: String, to: String): Boolean =
+        from == "Draft" && (to == APPROVED || to == "Cancelled")
+}
+
 class WorkspaceStore(context: Context) : SQLiteOpenHelper(context.applicationContext, "aihub_workspace.db", null, 1) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE memories (id INTEGER PRIMARY KEY AUTOINCREMENT, content TEXT NOT NULL, created_at INTEGER NOT NULL)")
@@ -40,7 +46,11 @@ class WorkspaceStore(context: Context) : SQLiteOpenHelper(context.applicationCon
         return result
     }
     fun updatePlanStatus(id: Long, status: String) {
-        writableDatabase.execSQL("UPDATE commander_plans SET status=? WHERE id=?", arrayOf(status, id))
+        require(status == CommanderPlanPolicy.APPROVED || status == "Cancelled") { "Unsupported plan status" }
+        val current = plans().firstOrNull { it.id == id } ?: throw IllegalArgumentException("Plan not found")
+        require(CommanderPlanPolicy.canTransition(current.status, status)) { "Invalid plan status transition" }
+        val values = android.content.ContentValues().apply { put("status", status) }
+        check(writableDatabase.update("commander_plans", values, "id=?", arrayOf(id.toString())) == 1) { "Plan update failed" }
     }
 }
 

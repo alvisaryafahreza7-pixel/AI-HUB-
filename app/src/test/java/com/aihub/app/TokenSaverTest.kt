@@ -26,11 +26,11 @@ class TokenSaverTest {
     fun preservesCodeFenceContentsAndIndentation() {
         val input = """Contoh:
 
-\`\`\`kotlin
+```kotlin
 fun main() {
     println("A  B")
 }
-\`\`\`
+```
   - item"""
         assertEquals(input, TokenSaver.optimizeInput(input))
     }

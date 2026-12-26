@@ -72,12 +72,20 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var commanderGoal by remember { mutableStateOf("") }
     var commanderPlanText by remember { mutableStateOf("") }
     var commanderPlans by remember { mutableStateOf(emptyList<CommanderPlan>()) }
+    var agentRecords by remember { mutableStateOf(emptyList<AgentRecord>()) }
+    var skillRecords by remember { mutableStateOf(emptyList<SkillRecord>()) }
+    var automationRecords by remember { mutableStateOf(emptyList<AutomationRecord>()) }
+    var automationName by remember { mutableStateOf("") }
+    var automationDescription by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         messages = withContext(Dispatchers.IO) { chatStore.loadAll() }
         historyLoaded = true
         memoryItems = withContext(Dispatchers.IO) { workspaceStore.memories() }
         commanderPlans = withContext(Dispatchers.IO) { workspaceStore.plans() }
+        agentRecords = withContext(Dispatchers.IO) { workspaceStore.agents() }
+        skillRecords = withContext(Dispatchers.IO) { workspaceStore.skills() }
+        automationRecords = withContext(Dispatchers.IO) { workspaceStore.automations() }
     }
 
     fun connectMcp(server: McpServerConfig) {
@@ -106,10 +114,10 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     MaterialTheme(colorScheme = darkColorScheme()) {
         Scaffold(bottomBar = {
             NavigationBar {
-                listOf("Overview", "Chat", "Providers", "MCP", "Commander", "Memory").forEach { item ->
+                listOf("Overview", "Chat", "Providers", "MCP", "Commander", "Memory", "Agents", "Skills", "Automation").forEach { item ->
                     NavigationBarItem(
                         selected = page == item, onClick = { page = item },
-                        icon = { Text(when(item) { "Overview" -> "⌂"; "Chat" -> "◉"; "Providers" -> "⚡"; "MCP" -> "⬡"; "Memory" -> "▤"; else -> "◎" }) },
+                        icon = { Text(when(item) { "Overview" -> "⌂"; "Chat" -> "◉"; "Providers" -> "⚡"; "MCP" -> "⬡"; "Memory" -> "▤"; "Agents" -> "◈"; "Skills" -> "✦"; "Automation" -> "⏱"; else -> "◎" }) },
                         label = { Text(item) }
                     )
                 }
@@ -398,6 +406,73 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         }
                         HorizontalDivider()
                         Text("External Commander bridge: Not connected. This workspace does not claim that this ChatGPT session is embedded in the app.")
+                    }
+                    "Agents" -> {
+                        Text("Agent & A2A Orchestration", style = MaterialTheme.typography.titleMedium)
+                        Text("Main Agent owns the workflow. Specialist agents are currently local profiles; remote A2A transport and autonomous execution are not enabled yet.")
+                        agentRecords.forEach { agent ->
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(agent.name, style = MaterialTheme.typography.titleSmall)
+                                    Text(agent.role)
+                                    Text("Status: " + agent.status, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                        Text("Orchestration policy", style = MaterialTheme.typography.titleSmall)
+                        Text(AgentOrchestrator.policySummary)
+                        Text("Tasks are planned centrally. Specialist delegation is reserved for tasks that genuinely need it; consequential actions require user approval.")
+                    }
+                    "Skills" -> {
+                        Text("Skills Registry", style = MaterialTheme.typography.titleMedium)
+                        Text("Enable only the capabilities you need. This registry stores metadata and permissions; execution adapters are added in later integration work.")
+                        skillRecords.forEach { skill ->
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(skill.name, style = MaterialTheme.typography.titleSmall)
+                                            Text(skill.description, style = MaterialTheme.typography.bodySmall)
+                                            Text("Permission: " + skill.permission, style = MaterialTheme.typography.labelSmall)
+                                        }
+                                        Switch(checked = skill.enabled, onCheckedChange = { enabled ->
+                                            scope.launch {
+                                                withContext(Dispatchers.IO) { workspaceStore.setSkillEnabled(skill.id, enabled) }
+                                                skillRecords = withContext(Dispatchers.IO) { workspaceStore.skills() }
+                                            }
+                                        })
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    "Automation" -> {
+                        Text("Automation Center", style = MaterialTheme.typography.titleMedium)
+                        Text("Create local automation drafts. Scheduling and background execution are intentionally not active until Android scheduling, permissions, and approval controls are integrated.")
+                        OutlinedTextField(value = automationName, onValueChange = { automationName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Automation name") }, singleLine = true)
+                        OutlinedTextField(value = automationDescription, onValueChange = { automationDescription = it }, modifier = Modifier.fillMaxWidth(), label = { Text("What should it do?") }, minLines = 2, maxLines = 4)
+                        Button(onClick = {
+                            val name = automationName.trim()
+                            val description = automationDescription.trim()
+                            if (name.isNotBlank() && description.isNotBlank()) {
+                                scope.launch {
+                                    withContext(Dispatchers.IO) { workspaceStore.addAutomation(name, description) }
+                                    automationRecords = withContext(Dispatchers.IO) { workspaceStore.automations() }
+                                    automationName = ""
+                                    automationDescription = ""
+                                }
+                            }
+                        }, enabled = automationName.isNotBlank() && automationDescription.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Save automation draft") }
+                        if (automationRecords.isEmpty()) Text("No automation drafts yet.")
+                        automationRecords.forEach { rule ->
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(rule.name, style = MaterialTheme.typography.titleSmall)
+                                    Text(rule.description)
+                                    Text("Status: " + rule.status, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
                     }
                     "Memory" -> {
                         Text("Persistent Memory & Knowledge", style = MaterialTheme.typography.titleMedium)

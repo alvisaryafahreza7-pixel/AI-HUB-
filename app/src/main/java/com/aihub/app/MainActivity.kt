@@ -61,6 +61,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var status by remember { mutableStateOf("Not tested") }
     var busy by remember { mutableStateOf(false) }
     var page by remember { mutableStateOf("Overview") }
+    var hubSearchQuery by remember { mutableStateOf("") }
     var model by remember { mutableStateOf("kilo-auto/efficient") }
     var prompt by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(emptyList<ChatMessage>()) }
@@ -204,17 +205,53 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                 when(page) {
                     "Tools" -> {
                         Text("Connect and use your Android and cloud capabilities.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        listOf("MCP", "Integrations", "Cloud", "Browser", "Voice").forEach { destination ->
+                        OutlinedTextField(
+                            value = hubSearchQuery,
+                            onValueChange = { hubSearchQuery = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Search tools and integrations") },
+                            singleLine = true,
+                            trailingIcon = { if (hubSearchQuery.isNotBlank()) TextButton(onClick = { hubSearchQuery = "" }) { Text("Clear") } }
+                        )
+                        val toolDestinations = listOf(
+                            "MCP" to "MCP Servers & Tools",
+                            "Integrations" to "Android Integrations",
+                            "Cloud" to "Cloud Services",
+                            "Browser" to "Browser",
+                            "Voice" to "Voice Assistant"
+                        ).filter { (destination, label) ->
+                            hubSearchQuery.isBlank() || destination.contains(hubSearchQuery, true) || label.contains(hubSearchQuery, true)
+                        }
+                        if (toolDestinations.isEmpty()) Text("No matching tools. Try MCP, Cloud, Browser, Voice, or Android.")
+                        toolDestinations.forEach { (destination, label) ->
                             OutlinedButton(onClick = { page = destination }, modifier = Modifier.fillMaxWidth()) {
-                                Text(when(destination) { "MCP" -> "MCP Servers & Tools"; "Integrations" -> "Android Integrations"; "Cloud" -> "Cloud Services"; "Browser" -> "Browser"; else -> "Voice Assistant" })
+                                Text(label)
                             }
                         }
                     }
                     "More" -> {
                         Text("Manage the rest of your AI Hub workspace.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        listOf("Providers", "Commander", "Memory", "Skills", "Automation").forEach { destination ->
+                        OutlinedTextField(
+                            value = hubSearchQuery,
+                            onValueChange = { hubSearchQuery = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Search workspace features") },
+                            singleLine = true,
+                            trailingIcon = { if (hubSearchQuery.isNotBlank()) TextButton(onClick = { hubSearchQuery = "" }) { Text("Clear") } }
+                        )
+                        val moreDestinations = listOf(
+                            "Providers" to "AI Providers & Models",
+                            "Commander" to "Commander",
+                            "Memory" to "Memory & Knowledge",
+                            "Skills" to "Skills",
+                            "Automation" to "Automation"
+                        ).filter { (destination, label) ->
+                            hubSearchQuery.isBlank() || destination.contains(hubSearchQuery, true) || label.contains(hubSearchQuery, true)
+                        }
+                        if (moreDestinations.isEmpty()) Text("No matching features. Try Providers, Commander, Memory, Skills, or Automation.")
+                        moreDestinations.forEach { (destination, label) ->
                             OutlinedButton(onClick = { page = destination }, modifier = Modifier.fillMaxWidth()) {
-                                Text(when(destination) { "Providers" -> "AI Providers & Models"; "Commander" -> "Commander"; "Memory" -> "Memory & Knowledge"; "Skills" -> "Skills"; else -> "Automation" })
+                                Text(label)
                             }
                         }
                     }

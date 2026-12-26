@@ -9,6 +9,15 @@ data class SkillRecord(val id: String, val name: String, val description: String
 data class AutomationRecord(val id: Long, val name: String, val description: String, val status: String)
 data class AgentTaskRecord(val id: Long, val title: String, val details: String, val assigneeId: String, val status: String, val createdAt: Long)
 
+object AgentTaskPolicy {
+    fun allowedTransitions(status: String): Set<String> = when (status) {
+        "Draft" -> setOf("Approved", "Cancelled")
+        "Approved" -> setOf("Completed", "Cancelled")
+        else -> emptySet()
+    }
+    fun canTransition(from: String, to: String): Boolean = to in allowedTransitions(from)
+}
+
 class AgentAutomationStore(context: Context) : SQLiteOpenHelper(context.applicationContext, "aihub_agents_automation.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE automations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL)")
@@ -64,12 +73,7 @@ class AgentAutomationStore(context: Context) : SQLiteOpenHelper(context.applicat
     fun updateAgentTaskStatus(id: Long, status: String) {
         require(status in setOf("Approved", "Completed", "Cancelled")) { "Unsupported task status" }
         val current = agentTasks().firstOrNull { it.id == id } ?: throw IllegalArgumentException("Task not found")
-        val allowed = when (current.status) {
-            "Draft" -> setOf("Approved", "Cancelled")
-            "Approved" -> setOf("Completed", "Cancelled")
-            else -> emptySet()
-        }
-        require(status in allowed) { "Invalid task status transition" }
+        require(AgentTaskPolicy.canTransition(current.status, status)) { "Invalid task status transition" }
         val values = android.content.ContentValues().apply { put("status", status) }
         check(writableDatabase.update("agent_tasks", values, "id=?", arrayOf(id.toString())) == 1) { "Task update failed" }
     }

@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -28,10 +29,16 @@ class LauncherActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val apps = loadLaunchableApps()
+        val preferences = getSharedPreferences("aihub_launcher", MODE_PRIVATE)
         setContent {
             var query by remember { mutableStateOf("") }
-            val filtered = remember(query, apps) {
+            var favorites by remember {
+                mutableStateOf(preferences.getStringSet("favorite_packages", emptySet())?.toSet().orEmpty())
+            }
+            val filtered = remember(query, apps, favorites) {
                 apps.filter { it.label.contains(query, ignoreCase = true) }
+                    .sortedWith(compareByDescending<LaunchableApp> { it.packageName in favorites }
+                        .thenBy { it.label.lowercase() })
             }
             MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme()) {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -48,15 +55,31 @@ class LauncherActivity : ComponentActivity() {
                             singleLine = true,
                             label = { Text("Search apps") }
                         )
-                        Text("${filtered.size} apps", style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            "${filtered.size} apps • ${favorites.size} favorites",
+                            style = MaterialTheme.typography.labelMedium
+                        )
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(filtered, key = { it.packageName }) { app ->
                                 Row(
-                                    modifier = Modifier.fillMaxWidth()
-                                        .clickable { openApp(app.packageName) }
-                                        .padding(vertical = 12.dp, horizontal = 8.dp)
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp, horizontal = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text(app.label, style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        app.label,
+                                        modifier = Modifier.weight(1f).clickable { openApp(app.packageName) }
+                                            .padding(vertical = 12.dp, horizontal = 8.dp),
+                                        style = MaterialTheme.typography.bodyLarge
+                                    )
+                                    TextButton(onClick = {
+                                        val updated = favorites.toMutableSet().apply {
+                                            if (!add(app.packageName)) remove(app.packageName)
+                                        }.toSet()
+                                        favorites = updated
+                                        preferences.edit().putStringSet("favorite_packages", updated).apply()
+                                    }) {
+                                        Text(if (app.packageName in favorites) "★" else "☆")
+                                    }
                                 }
                             }
                         }

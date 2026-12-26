@@ -35,12 +35,12 @@ private data class StreamEvent(val delta: String? = null, val usage: String? = n
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { HubScreen(SecretStore(this), McpServerStore(this), ChatHistoryStore(this), WorkspaceStore(this)) }
+        setContent { HubScreen(SecretStore(this), McpServerStore(this), ChatHistoryStore(this), WorkspaceStore(this), AgentAutomationStore(this)) }
     }
 }
 
 @Composable
-private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore: ChatHistoryStore, workspaceStore: WorkspaceStore) {
+private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore: ChatHistoryStore, workspaceStore: WorkspaceStore, agentStore: AgentAutomationStore) {
     val scope = rememberCoroutineScope()
     var apiKey by remember { mutableStateOf(secrets.read()) }
     var status by remember { mutableStateOf("Not tested") }
@@ -83,9 +83,9 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
         historyLoaded = true
         memoryItems = withContext(Dispatchers.IO) { workspaceStore.memories() }
         commanderPlans = withContext(Dispatchers.IO) { workspaceStore.plans() }
-        agentRecords = withContext(Dispatchers.IO) { workspaceStore.agents() }
-        skillRecords = withContext(Dispatchers.IO) { workspaceStore.skills() }
-        automationRecords = withContext(Dispatchers.IO) { workspaceStore.automations() }
+        agentRecords = listOf(AgentRecord("main", "Main Agent", "Owns task planning and approval flow.", "Active"), AgentRecord("research", "Research Specialist", "Research and source synthesis profile.", "Available on demand"), AgentRecord("builder", "Builder Specialist", "Implementation and verification profile.", "Available on demand"))
+        skillRecords = withContext(Dispatchers.IO) { agentStore.skills() }
+        automationRecords = withContext(Dispatchers.IO) { agentStore.automations() }
     }
 
     fun connectMcp(server: McpServerConfig) {
@@ -437,7 +437,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                         }
                                         Switch(checked = skill.enabled, onCheckedChange = { enabled ->
                                             scope.launch {
-                                                withContext(Dispatchers.IO) { workspaceStore.setSkillEnabled(skill.id, enabled) }
+                                                withContext(Dispatchers.IO) { agentStore.setSkillEnabled(skill.id, enabled) }
                                                 skillRecords = withContext(Dispatchers.IO) { workspaceStore.skills() }
                                             }
                                         })
@@ -456,8 +456,8 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                             val description = automationDescription.trim()
                             if (name.isNotBlank() && description.isNotBlank()) {
                                 scope.launch {
-                                    withContext(Dispatchers.IO) { workspaceStore.addAutomation(name, description) }
-                                    automationRecords = withContext(Dispatchers.IO) { workspaceStore.automations() }
+                                    withContext(Dispatchers.IO) { agentStore.addAutomation(name, description) }
+                                    automationRecords = withContext(Dispatchers.IO) { agentStore.automations() }
                                     automationName = ""
                                     automationDescription = ""
                                 }

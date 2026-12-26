@@ -31,10 +31,17 @@ class AgentOrchestratorTest {
     @Test
     fun taskBoardAllowsOnlySafeManualStatusTransitions() {
         assertTrue(AgentTaskPolicy.canTransition("Draft", "Approved"))
-        assertTrue(AgentTaskPolicy.canTransition("Approved", "Completed"))
+        assertTrue(AgentTaskPolicy.canTransition("Approved", "In progress"))
+        assertTrue(AgentTaskPolicy.canTransition("In progress", "Completed"))
+        assertTrue(AgentTaskPolicy.canTransition("In progress", "Blocked"))
+        assertTrue(AgentTaskPolicy.canTransition("In progress", "Failed"))
+        assertTrue(AgentTaskPolicy.canTransition("Blocked", "In progress"))
+        assertTrue(AgentTaskPolicy.canTransition("Failed", "Approved"))
         assertTrue(AgentTaskPolicy.canTransition("Draft", "Cancelled"))
         assertTrue(!AgentTaskPolicy.canTransition("Draft", "Completed"))
+        assertTrue(!AgentTaskPolicy.canTransition("Approved", "Completed"))
         assertTrue(!AgentTaskPolicy.canTransition("Completed", "Approved"))
+        assertTrue(!AgentTaskPolicy.canTransition("Cancelled", "Approved"))
     }
 
 }

@@ -51,6 +51,16 @@ class AgentAutomationStore(context: Context) : SQLiteOpenHelper(context.applicat
     }
 }
 object AgentOrchestrator {
+    // These are honest local registry entries, not claims that external apps are connected.
+    val defaultProfiles = listOf(
+        AgentRecord("main", "Main Agent", "Owns task planning, coordination, and approval flow.", "Active"),
+        AgentRecord("androidharness", "AndroidHarness", "Candidate Android device-control agent. Requires a verified adapter and user permission.", "Not connected"),
+        AgentRecord("lyra", "Lyra Code", "Candidate coding agent. Requires a verified local or remote bridge.", "Not connected"),
+        AgentRecord("opencode", "OpenCode", "Candidate coding agent. Requires a verified provider and bridge.", "Not connected"),
+        AgentRecord("lamsa", "Lamsa", "Candidate specialist agent. Compatibility must be verified.", "Not connected"),
+        AgentRecord("codeassist", "CodeAssist", "Candidate coding assistant. Compatibility must be verified.", "Not connected"),
+        AgentRecord("past-da-king", "Past-da-king", "Experimental candidate. Availability and interface are unverified.", "Unverified")
+    )
     val policySummary = "One Main Agent owns the plan. Delegate only independent specialist work. " +
         "Limit parallel agents, pass only relevant context, validate outputs, and request approval for consequential actions."
 }

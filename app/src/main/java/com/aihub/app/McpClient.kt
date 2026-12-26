@@ -10,6 +10,8 @@ import java.net.URI
 import java.util.concurrent.TimeUnit
 
 object McpClient {
+    private const val MAX_RESPONSE_BYTES = 1_048_576L
+
     private val http = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -89,13 +91,6 @@ object McpClient {
         return result.toString().take(6000)
     }
 
-    private fun isAllowedReadOnlyTool(name: String): Boolean {
-        val normalized = name.lowercase()
-        val safePrefix = Regex("^(search|list|get|read|fetch|query|lookup|status|info|describe)([._-].*)?$")
-        val blocked = Regex("(shell|exec|terminal|command|delete|remove|write|edit|update|create|upload|download|send|purchase|payment|device|adb|install|uninstall|run|launch|execute|control|input|press|tap|click)")
-        return safePrefix.matches(normalized) && !blocked.containsMatchIn(normalized)
-    }
-
     private data class RpcResponse(val json: JSONObject, val sessionId: String?)
 
     private fun post(server: McpServerConfig, payload: JSONObject, sessionId: String?, protocol: String?): RpcResponse {
@@ -107,8 +102,24 @@ object McpClient {
         if (!sessionId.isNullOrBlank()) builder.header("Mcp-Session-Id", sessionId)
         if (!protocol.isNullOrBlank()) builder.header("MCP-Protocol-Version", protocol)
         http.newCall(builder.build()).execute().use { response ->
-            val responseText = response.body?.string().orEmpty()
-            if (!response.isSuccessful) throw IllegalStateException("MCP server returned HTTP " + response.code + ": " + responseText.take(220))
+            if (!response.isSuccessful) {
+                val errorText = response.body?.source()?.let { source ->
+                    source.request(221L)
+                    source.readUtf8().take(220)
+                }.orEmpty()
+                throw IllegalStateException("MCP server returned HTTP " + response.code + ": " + errorText)
+            }
+            val responseBody = response.body
+                ?: throw IllegalStateException("MCP server returned an empty response body.")
+            require(responseBody.contentLength() <= MAX_RESPONSE_BYTES || responseBody.contentLength() == -1L) {
+                "MCP response exceeds the 1 MiB safety limit."
+            }
+            val source = responseBody.source()
+            source.request(MAX_RESPONSE_BYTES + 1L)
+            require(source.buffer.size <= MAX_RESPONSE_BYTES) {
+                "MCP response exceeds the 1 MiB safety limit."
+            }
+            val responseText = source.readUtf8()
             val json = parseResponse(responseText)
             val error = rpcError(json)
             if (error != null) throw IllegalStateException("MCP error: " + error)

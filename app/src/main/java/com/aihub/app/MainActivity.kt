@@ -48,19 +48,22 @@ private data class StreamEvent(val delta: String? = null, val usage: String? = n
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { HubScreen(SecretStore(this), McpServerStore(this), ChatHistoryStore(this), WorkspaceStore(this), AgentAutomationStore(this)) }
+        val sharedText = if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            CommanderShareBridge.sanitizeSharedText(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString())
+        } else ""
+        setContent { HubScreen(SecretStore(this), McpServerStore(this), ChatHistoryStore(this), WorkspaceStore(this), AgentAutomationStore(this), sharedText) }
     }
 }
 
 @Composable
-private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore: ChatHistoryStore, workspaceStore: WorkspaceStore, agentStore: AgentAutomationStore) {
+private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore: ChatHistoryStore, workspaceStore: WorkspaceStore, agentStore: AgentAutomationStore, initialSharedText: String = "") {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val settings = remember(context) { context.getSharedPreferences("aihub_settings", android.content.Context.MODE_PRIVATE) }
     var apiKey by remember { mutableStateOf(secrets.read()) }
     var status by remember { mutableStateOf("Not tested") }
     var busy by remember { mutableStateOf(false) }
-    var page by remember { mutableStateOf("Overview") }
+    var page by remember { mutableStateOf(if (initialSharedText.isNotBlank()) "Commander" else "Overview") }
     var hubSearchQuery by remember { mutableStateOf("") }
     var model by remember { mutableStateOf("kilo-auto/efficient") }
     var prompt by remember { mutableStateOf("") }
@@ -86,7 +89,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var memoryDraft by remember { mutableStateOf("") }
     var memoryQuery by remember { mutableStateOf("") }
     var memoryItems by remember { mutableStateOf(emptyList<MemoryItem>()) }
-    var commanderGoal by remember { mutableStateOf("") }
+    var commanderGoal by remember { mutableStateOf(initialSharedText) }
     var commanderPlanText by remember { mutableStateOf("") }
     var commanderPlans by remember { mutableStateOf(emptyList<CommanderPlan>()) }
     var agentRecords by remember { mutableStateOf(emptyList<AgentRecord>()) }
@@ -978,6 +981,9 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                     }
                     "Commander" -> {
                         Text("Commander workspace", style = MaterialTheme.typography.titleMedium)
+                        if (initialSharedText.isNotBlank()) {
+                            Text("Shared text imported for review. It is untrusted input: inspect and edit it before saving; importing does not approve or execute anything.", color = MaterialTheme.colorScheme.tertiary)
+                        }
                         Text("Main Commander: ChatGPT (external planning role). Local Commander: AI HUB Main Agent (task coordination). Create a brief, review the plan, and approve it. Approval records intent only; it does not execute device actions. A live ChatGPT-to-app connection is not configured yet.")
                         OutlinedTextField(value = commanderGoal, onValueChange = { commanderGoal = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Task goal") }, minLines = 2, maxLines = 4)
                         Button(onClick = {

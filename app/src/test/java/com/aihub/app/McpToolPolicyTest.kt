@@ -34,4 +34,13 @@ class McpToolPolicyTest {
         assertTrue(McpToolPolicy.eligibleTools(tools).size <= McpToolPolicy.MAX_TOOLS)
         assertFalse(McpToolPolicy.isEligible(tools.last()))
     }
+    @Test fun boundsAgentToolRoundsAndTotalCalls() {
+        assertTrue(McpToolPolicy.MAX_TOOL_ROUNDS == 3)
+        assertTrue(McpToolPolicy.allowedCallsForRound(5, 0) == 3)
+        assertTrue(McpToolPolicy.allowedCallsForRound(5, 3) == 3)
+        assertTrue(McpToolPolicy.allowedCallsForRound(2, 5) == 1)
+        assertTrue(McpToolPolicy.allowedCallsForRound(1, 6) == 0)
+        assertTrue(McpToolPolicy.allowedCallsForRound(0, 0) == 0)
+    }
+
 }

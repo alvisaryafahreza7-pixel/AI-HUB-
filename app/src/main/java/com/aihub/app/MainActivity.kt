@@ -274,7 +274,8 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                             "Memory" to "Memory & Knowledge",
                             "Skills" to "Skills",
                             "Automation" to "Automation",
-                            "Personalize" to "Customize your phone"
+                            "Personalize" to "Customize your phone",
+                            "Permissions" to "Permissions & access"
                         ).filter { (destination, label) ->
                             hubSearchQuery.isBlank() || destination.contains(hubSearchQuery, true) || label.contains(hubSearchQuery, true)
                         }
@@ -316,6 +317,34 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         OutlinedButton(onClick = { page = "Providers" }, modifier = Modifier.fillMaxWidth()) { Text("Configure AI provider") }
                         OutlinedButton(onClick = { page = "Tools" }, modifier = Modifier.fillMaxWidth()) { Text("Explore tools & integrations") }
                         OutlinedButton(onClick = { page = "Personalize" }, modifier = Modifier.fillMaxWidth()) { Text("Customize this phone") }
+                        OutlinedButton(onClick = { page = "Permissions" }, modifier = Modifier.fillMaxWidth()) { Text("Manage permissions & access") }
+                    }
+                    "Permissions" -> {
+                        Text("Permission Center", style = MaterialTheme.typography.titleMedium)
+                        Text("AI HUB shows the access it currently declares and provides safe links to Android's special-access settings. Grant only what you understand and need; Android may require you to confirm each change.")
+                        PermissionCenter.sections.forEach { section ->
+                            Text(section.title, style = MaterialTheme.typography.titleSmall)
+                            section.items.forEach { item ->
+                                Card(Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(item.title, style = MaterialTheme.typography.titleSmall)
+                                        Text(item.explanation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(PermissionCenter.status(context, item), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                        OutlinedButton(
+                                            onClick = {
+                                                phoneCustomizationStatus = if (PermissionCenter.open(context, item)) {
+                                                    "Opened Android settings for " + item.title
+                                                } else {
+                                                    "This access page is unavailable on this Android version."
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) { Text(item.actionLabel) }
+                                    }
+                                }
+                            }
+                        }
+                        Text("AI HUB will not request SMS, call-log, contacts, location, microphone, camera, or broad file access without a concrete feature that needs it and a separate explanation.")
                     }
                     "Personalize" -> {
                         Text("Phone customization", style = MaterialTheme.typography.titleMedium)

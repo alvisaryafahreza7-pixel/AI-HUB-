@@ -746,7 +746,10 @@ private fun streamChat(
                 var retryDelayMillis: Long? = null
                 val shouldRetry = call.execute().use { response ->
                     if (!response.isSuccessful) {
-                        val errorBody = response.body?.string().orEmpty()
+                        val errorBody = response.body?.source()?.let { source ->
+                            source.request(1025L)
+                            source.readUtf8(minOf(source.buffer.size, 1024L))
+                        }.orEmpty()
                         val detail = try {
                             JSONObject(errorBody).optJSONObject("error")?.optString("message").orEmpty()
                         } catch (_: Exception) { "" }

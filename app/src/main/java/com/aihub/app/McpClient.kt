@@ -13,6 +13,9 @@ object McpClient {
     private const val MAX_RESPONSE_BYTES = 1_048_576L
 
     private val http = OkHttpClient.Builder()
+        // Do not forward MCP bearer credentials through an untrusted redirect.
+        .followRedirects(false)
+        .followSslRedirects(false)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS)

@@ -1,13 +1,15 @@
 # ChatGPT Commander integration
 
 ## Relationship
-The human owner is the Main Agent and retains final authority. ChatGPT is an external Commander that can inspect status and request narrowly-scoped operations through an MCP connector. AI Hub remains the execution environment.
+The human owner retains final authority and approves consequential actions. ChatGPT is the intended top-level Main Commander for planning, prioritization, and review. AI HUB Main Agent is the local execution coordinator beneath ChatGPT and coordinates only verified, enabled tools and specialist agents. AI HUB remains the execution environment. This ChatGPT conversation is not automatically connected to the APK; a separate authenticated integration is required.
 
 ## Networking constraint
 ChatGPT's cloud cannot directly call a private Android localhost endpoint. A real integration needs a publicly reachable HTTPS MCP endpoint plus a secure relay/pairing path to the phone (or a backend that owns the state). A phone-only local MCP server is insufficient.
 
 ## Initial safe tools
 - `aihub_status`: read connection and runtime status.
+- `commander_propose_plan`: submit a plan proposal to the local AI HUB Main Agent.
+- `list_pending_approvals`: inspect actions awaiting the human owner's approval.
 - `list_agents`: list registered agents and capabilities.
 - `list_available_tools`: list explicitly enabled tools.
 - `propose_task`: create a pending task proposal; it must not execute device actions.
@@ -24,4 +26,4 @@ ChatGPT's cloud cannot directly call a private Android localhost endpoint. A rea
 - Allow pairing revocation at any time.
 
 ## ChatGPT setup
-After a hosted MCP endpoint is implemented and deployed, add it as a custom connector in ChatGPT's connector/developer settings where available. Availability and authentication requirements depend on plan and workspace. No deployed endpoint URL exists yet.
+After a hosted MCP endpoint is implemented and deployed, add it as a custom connector in ChatGPT's connector/developer settings where available. Availability and authentication requirements depend on plan and workspace. No deployed endpoint URL or live ChatGPT-to-device bridge exists yet. Until that bridge is built, ChatGPT can direct development in this repository, but cannot control the installed APK from this conversation.

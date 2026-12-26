@@ -3,75 +3,99 @@ package com.aihub.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.concurrent.TimeUnit
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { AIHubApp() }
+        val secrets = SecretStore(this)
+        setContent { HubScreen(secrets) }
     }
 }
 
 @Composable
-private fun AIHubApp() {
-    var selected by remember { mutableStateOf("Overview") }
-    MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF8B9CFF), background = Color(0xFF0B1020), surface = Color(0xFF151D32))) {
-        Scaffold(containerColor = Color(0xFF0B1020)) { padding ->
-            Row(Modifier.fillMaxSize().padding(padding)) {
-                Column(Modifier.width(76.dp).fillMaxHeight().background(Color(0xFF10182B)).padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    Text("AI", color = Color(0xFF9DABFF), fontSize = 22.sp, fontWeight = FontWeight.Black)
-                    listOf("Overview", "Chat", "Agents", "Tools", "Settings").forEach {
-                        NavigationRailItem(selected = selected == it, onClick = { selected = it }, icon = { Text(when(it) { "Overview" -> "⌂"; "Chat" -> "✧"; "Agents" -> "◎"; "Tools" -> "⌘"; else -> "⚙" }) }, label = { Text(it.take(1)) }, alwaysShowLabel = false)
-                    }
+private fun HubScreen(secrets: SecretStore) {
+    val scope = rememberCoroutineScope()
+    var apiKey by remember { mutableStateOf(secrets.read()) }
+    var status by remember { mutableStateOf("Not tested") }
+    var busy by remember { mutableStateOf(false) }
+    var page by remember { mutableStateOf("Overview") }
+    MaterialTheme(colorScheme = darkColorScheme()) {
+        Scaffold(bottomBar = {
+            NavigationBar {
+                listOf("Overview", "Providers", "Commander").forEach { item ->
+                    NavigationBarItem(selected = page == item, onClick = { page = item },
+                        icon = { Text(when(item) { "Overview" -> "⌂"; "Providers" -> "⚡"; else -> "◎" }) },
+                        label = { Text(item) })
                 }
-                LazyColumn(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    item { Spacer(Modifier.height(12.dp)); Text("AI HUB", color = Color(0xFF9DABFF), fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-                    item { Text(selected, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold) }
-                    item {
-                        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF192440)), shape = RoundedCornerShape(22.dp)) {
-                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("COMMAND CENTER", color = Color(0xFF9DABFF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                Text("Your AI workspace", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                                Text("You remain the Main Agent. Connect an external Commander to coordinate approved tools and agents.", color = Color(0xFFB8C2D9), fontSize = 14.sp)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { StatusPill("Local app", "Ready"); StatusPill("Commander", "Not connected") }
-                            }
-                        }
+            }
+        }) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text("AI HUB", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Text(page, style = MaterialTheme.typography.headlineLarge)
+                when(page) {
+                    "Overview" -> {
+                        Card { Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Your AI workspace", style = MaterialTheme.typography.titleLarge)
+                            Text("You are the Main Agent. AI Hub executes only actions you authorize.")
+                            Text("Kilo provider: $status")
+                        } }
+                        Text("Configure a model provider to enable AI requests. Commander connectivity is separate.")
+                        Button(onClick = { page = "Providers" }) { Text("Configure provider") }
                     }
-                    item { SectionCard("Commander connection", "Pair this app with your hosted HTTPS MCP bridge, then add that bridge as a custom connector in ChatGPT.") }
-                    item { SectionCard("Model providers", "Configure Kilo or another OpenAI-compatible provider. Secure local API-key storage is planned.") }
-                    item { SectionCard("Agent runtime", "Agent orchestration is not active yet. Actions will require explicit permissions and approval.") }
-                    item { SectionCard("MCP tools", "No remote MCP server is paired. Arbitrary shell and unrestricted device access are intentionally unavailable.") }
-                    item { Spacer(Modifier.height(24.dp)); Text("AI Hub 0.1.0 • Foundation build", color = Color(0xFF71809E), fontSize = 11.sp) }
+                    "Providers" -> {
+                        Text("Kilo AI Gateway", style = MaterialTheme.typography.titleMedium)
+                        Text("OpenAI-compatible API • Models endpoint test")
+                        OutlinedTextField(value = apiKey, onValueChange = { apiKey = it }, modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Kilo API key") }, placeholder = { Text("Paste key here") }, singleLine = true)
+                        Button(onClick = { secrets.save(apiKey); status = "Key saved securely on this device" },
+                            modifier = Modifier.fillMaxWidth()) { Text("Save API key") }
+                        Button(onClick = {
+                            if (apiKey.isBlank()) { status = "Enter an API key first"; return@Button }
+                            busy = true; status = "Checking Kilo..."
+                            scope.launch {
+                                status = withContext(Dispatchers.IO) { testKilo(apiKey) }
+                                busy = false
+                            }
+                        }, enabled = !busy && apiKey.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                            Text(if (busy) "Testing..." else "Test connection")
+                        }
+                        Text(status, color = MaterialTheme.colorScheme.secondary)
+                        Text("Endpoint: https://ai-gateway.kilo.ai/api/v1/models")
+                    }
+                    else -> {
+                        Text("ChatGPT Commander is an external controller connected through a secured HTTPS MCP bridge.")
+                        Text("Bridge status: Not connected")
+                        Text("No public bridge or pairing secret is configured yet.")
+                    }
                 }
             }
         }
     }
 }
 
-@Composable
-private fun StatusPill(title: String, value: String) {
-    Surface(color = Color(0xFF263453), shape = RoundedCornerShape(50)) {
-        Text("$title · $value", Modifier.padding(horizontal = 10.dp, vertical = 7.dp), color = Color(0xFFDCE4FF), fontSize = 10.sp)
-    }
-}
-
-@Composable
-private fun SectionCard(title: String, body: String) {
-    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF151D32)), shape = RoundedCornerShape(18.dp)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-            Text(body, color = Color(0xFFACB8D0), fontSize = 13.sp)
+private fun testKilo(key: String): String = try {
+    val client = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
+    val request = Request.Builder().url("https://ai-gateway.kilo.ai/api/v1/models")
+        .header("Authorization", "Bearer $key").get().build()
+    client.newCall(request).execute().use { response ->
+        when(response.code) {
+            200 -> "Connected: Kilo models endpoint responded successfully."
+            401, 403 -> "Authentication rejected (HTTP ${response.code}). Check the API key."
+            429 -> "Rate limited (HTTP 429). Wait before retrying."
+            else -> "Kilo returned HTTP ${response.code}."
         }
     }
-}
+} catch (e: Exception) { "Connection failed: ${e.message ?: "network error"}" }

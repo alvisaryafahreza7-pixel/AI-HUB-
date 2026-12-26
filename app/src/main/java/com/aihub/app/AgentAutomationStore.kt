@@ -53,7 +53,7 @@ class AgentAutomationStore(context: Context) : SQLiteOpenHelper(context.applicat
     }
     fun addAgentTask(title: String, details: String, assigneeId: String): Long {
         require(title.isNotBlank()) { "Task title is required" }
-        require(AgentOrchestrator.defaultProfiles.any { it.id == assigneeId }) { "Unknown agent profile" }
+        require(AgentOrchestrator.canAssign(assigneeId)) { "This agent is not connected and cannot receive executable tasks yet." }
         val values = android.content.ContentValues().apply {
             put("title", title.trim().take(120))
             put("details", details.trim().take(4000))
@@ -101,6 +101,7 @@ object AgentOrchestrator {
         AgentRecord("codeassist", "CodeAssist", "Candidate coding assistant. Compatibility must be verified.", "Not connected"),
         AgentRecord("past-da-king", "Past-da-king", "Experimental candidate. Availability and interface are unverified.", "Unverified")
     )
+    fun canAssign(agentId: String): Boolean = defaultProfiles.any { it.id == agentId && (it.status == "Active" || it.status == "Connected") }
     val policySummary = "One Main Agent owns the plan. Delegate only independent specialist work. " +
         "Limit parallel agents, pass only relevant context, validate outputs, and request approval for consequential actions."
 }

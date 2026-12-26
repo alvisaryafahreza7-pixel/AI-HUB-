@@ -183,10 +183,10 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     MaterialTheme(colorScheme = darkColorScheme()) {
         Scaffold(bottomBar = {
             NavigationBar {
-                listOf("Overview", "Chat", "Providers", "MCP", "Commander", "Memory", "Agents", "Skills", "Automation", "Integrations", "Cloud").forEach { item ->
+                listOf("Overview", "Chat", "Providers", "MCP", "Commander", "Memory", "Agents", "Skills", "Automation", "Browser", "Voice", "Integrations", "Cloud").forEach { item ->
                     NavigationBarItem(
                         selected = page == item, onClick = { page = item },
-                        icon = { Text(when(item) { "Overview" -> "⌂"; "Chat" -> "◉"; "Providers" -> "⚡"; "MCP" -> "⬡"; "Memory" -> "▤"; "Agents" -> "◈"; "Skills" -> "✦"; "Automation" -> "⏱"; "Integrations" -> "⌘"; "Cloud" -> "☁"; else -> "◎" }) },
+                        icon = { Text(when(item) { "Overview" -> "⌂"; "Chat" -> "◉"; "Providers" -> "⚡"; "MCP" -> "⬡"; "Memory" -> "▤"; "Agents" -> "◈"; "Skills" -> "✦"; "Automation" -> "⏱"; "Browser" -> "◎"; "Voice" -> "♫"; "Integrations" -> "⌘"; "Cloud" -> "☁"; else -> "◎" }) },
                         label = { Text(item) }
                     )
                 }

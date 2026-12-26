@@ -148,7 +148,21 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         }
                         OutlinedTextField(value = prompt, onValueChange = { prompt = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Message") }, placeholder = { Text("Ask something...") }, minLines = 2, maxLines = 5)
                         Button(onClick = {
-                            val question = prompt.trim()
+                            val rawQuestion = prompt.trim()
+                            if (rawQuestion.startsWith("/")) {
+                                when (rawQuestion.substringBefore(" ").lowercase()) {
+                                    "/help" -> chatStatus = "Commands: /compact, /usage, /help."
+                                    "/usage" -> chatStatus = "Local archive: " + messages.size + " messages • Approximate archive tokens: " + estimateTokens(messages.joinToString(" ") { it.content })
+                                    "/compact" -> {
+                                        val compacted = ContextBuilder.build(messages, messages.lastOrNull { it.role == "user" }?.content.orEmpty(), 12000)
+                                        chatStatus = "Context preview: " + compacted.size + " messages • about " + estimateTokens(compacted.joinToString(" ") { it.content }) + " tokens. Original history remains unchanged."
+                                    }
+                                    else -> chatStatus = "Unknown command. Type /help."
+                                }
+                                prompt = ""
+                                return@Button
+                            }
+                            val question = TokenSaver.optimizeInput(rawQuestion)
                             val outputLimit = maxOutputTokens.toIntOrNull()
                             if (apiKey.isBlank()) { chatStatus = "Add your Kilo API key in Providers first"; return@Button }
                             if (model.isBlank() || question.isBlank()) { chatStatus = "Enter a model ID and message"; return@Button }
@@ -166,8 +180,9 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 try {
                                     withContext(Dispatchers.IO) { chatStore.append("user", question) }
                                     val selectedContext = ContextBuilder.build(updatedHistory, question, 12000)
-                                    tokenStatus = "Archive: " + updatedHistory.size + " messages • Sent context: about " + estimateTokens(selectedContext.joinToString(" ") { it.content }) + " tokens"
-                                    streamChat(apiKey, model.trim(), selectedContext, outputLimit).collect { event ->
+                                    val requestContext = listOf(ChatMessage("system", TokenSaver.outputDirective)) + selectedContext
+                                    tokenStatus = "Input normalized • Archive: " + updatedHistory.size + " messages • Sent context: about " + estimateTokens(requestContext.joinToString(" ") { it.content }) + " tokens"
+                                    streamChat(apiKey, model.trim(), requestContext, outputLimit).collect { event ->
                                         if (event.delta != null) {
                                             responseText.append(event.delta)
                                             streamingText = responseText.toString()
@@ -198,7 +213,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         }
                         Text(chatStatus, color = MaterialTheme.colorScheme.secondary)
                         Text(tokenStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                        Text("Unlimited local history • Smart context selection • Approximate 12,000-token context budget. Old messages remain saved and can be retrieved by relevance. No automatic retry is performed.")
+                        Text("Token Saver: conservative input cleanup, context compaction, concise-output guidance. Commands: /compact, /usage, /help. Full local history is preserved. MCP tool-call optimization is not yet connected to the chat agent.")
                     }
                     "Providers" -> {
                         Text("Kilo AI Gateway", style = MaterialTheme.typography.titleMedium)

@@ -183,11 +183,14 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     MaterialTheme(colorScheme = darkColorScheme()) {
         Scaffold(bottomBar = {
             NavigationBar {
-                listOf("Overview", "Chat", "Providers", "MCP", "Commander", "Memory", "Agents", "Skills", "Automation", "Browser", "Voice", "Integrations", "Cloud").forEach { item ->
+                listOf("Overview", "Chat", "Agents", "Tools", "More").forEach { item ->
                     NavigationBarItem(
-                        selected = page == item, onClick = { page = item },
-                        icon = { Text(when(item) { "Overview" -> "⌂"; "Chat" -> "◉"; "Providers" -> "⚡"; "MCP" -> "⬡"; "Memory" -> "▤"; "Agents" -> "◈"; "Skills" -> "✦"; "Automation" -> "⏱"; "Browser" -> "◎"; "Voice" -> "♫"; "Integrations" -> "⌘"; "Cloud" -> "☁"; else -> "◎" }) },
-                        label = { Text(item) }
+                        selected = if (item == "Tools") page in listOf("Tools", "Browser", "Voice", "MCP", "Integrations", "Cloud")
+                            else if (item == "More") page in listOf("More", "Providers", "Commander", "Memory", "Skills", "Automation")
+                            else page == item,
+                        onClick = { page = item },
+                        icon = { Text(when(item) { "Overview" -> "⌂"; "Chat" -> "◉"; "Agents" -> "◈"; "Tools" -> "⌘"; else -> "•••" }) },
+                        label = { Text(when(item) { "Overview" -> "Home"; else -> item }) }
                     )
                 }
             }
@@ -199,6 +202,22 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                 Text("AI HUB", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 Text(page, style = MaterialTheme.typography.headlineLarge)
                 when(page) {
+                    "Tools" -> {
+                        Text("Connect and use your Android and cloud capabilities.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        listOf("MCP", "Integrations", "Cloud", "Browser", "Voice").forEach { destination ->
+                            OutlinedButton(onClick = { page = destination }, modifier = Modifier.fillMaxWidth()) {
+                                Text(when(destination) { "MCP" -> "MCP Servers & Tools"; "Integrations" -> "Android Integrations"; "Cloud" -> "Cloud Services"; "Browser" -> "Browser"; else -> "Voice Assistant" })
+                            }
+                        }
+                    }
+                    "More" -> {
+                        Text("Manage the rest of your AI Hub workspace.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        listOf("Providers", "Commander", "Memory", "Skills", "Automation").forEach { destination ->
+                            OutlinedButton(onClick = { page = destination }, modifier = Modifier.fillMaxWidth()) {
+                                Text(when(destination) { "Providers" -> "AI Providers & Models"; "Commander" -> "Commander"; "Memory" -> "Memory & Knowledge"; "Skills" -> "Skills"; else -> "Automation" })
+                            }
+                        }
+                    }
                     "Overview" -> {
                         Card { Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Your AI workspace", style = MaterialTheme.typography.titleLarge)

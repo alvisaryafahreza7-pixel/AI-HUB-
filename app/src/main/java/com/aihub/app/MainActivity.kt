@@ -662,6 +662,7 @@ private fun streamChat(key: String, model: String, history: List<ChatMessage>, m
             while (true) {
                 val call = httpClient.newCall(request)
                 activeCall = call
+                var retryDelayMillis: Long? = null
                 val shouldRetry = call.execute().use { response ->
                     if (!response.isSuccessful) {
                         val errorBody = response.body?.string().orEmpty()
@@ -674,7 +675,7 @@ private fun streamChat(key: String, model: String, history: List<ChatMessage>, m
                         if (waitMillis != null) {
                             attempt++
                             send(StreamEvent(status = "Kilo HTTP ${response.code}: temporary provider limit. Retrying ($attempt/${HttpRetryPolicy.MAX_RETRIES}) in ${waitMillis / 1000}s."))
-                            kotlinx.coroutines.delay(waitMillis)
+                            retryDelayMillis = waitMillis
                             true
                         } else {
                             val message = when (response.code) {
@@ -719,6 +720,7 @@ private fun streamChat(key: String, model: String, history: List<ChatMessage>, m
                     }
                 }
                 if (!shouldRetry) break
+                retryDelayMillis?.let { kotlinx.coroutines.delay(it) }
             }
         } catch (e: Exception) {
             if (activeCall?.isCanceled() != true) {

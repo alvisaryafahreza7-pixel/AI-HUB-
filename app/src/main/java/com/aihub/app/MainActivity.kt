@@ -448,18 +448,24 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                             onClick = {
                                 githubRunLookupStatus = "Checking the latest GitHub Actions run..."
                                 scope.launch {
-                                    githubRunLookupStatus = withContext(Dispatchers.IO) {
+                                    val lookup = withContext(Dispatchers.IO) {
                                         try {
                                             val token = cloudVault.get("github_actions")
                                                 ?: error("Save a GitHub token under provider ID github_actions first.")
                                             val run = GitHubActionsRunStatusClient().latestRun(githubRepository, "android-ci.yml", githubBranch, token)
-                                            githubRunStatus = run
-                                            if (run == null) "No workflow run found for this branch yet."
-                                            else "Latest run #${run.id} • ${run.displayState()} • ${run.createdAt}"
+                                            Result.success(run)
                                         } catch (e: Exception) {
-                                            githubRunStatus = null
-                                            "Run lookup failed: " + (e.message ?: "unknown error")
+                                            Result.failure<GitHubWorkflowRun?>(e)
                                         }
+                                    }
+                                    if (lookup.isSuccess) {
+                                        val run = lookup.getOrNull()
+                                        githubRunStatus = run
+                                        githubRunLookupStatus = if (run == null) "No workflow run found for this branch yet."
+                                            else "Latest run #${run.id} • ${run.displayState()} • ${run.createdAt}"
+                                    } else {
+                                        githubRunStatus = null
+                                        githubRunLookupStatus = "Run lookup failed: " + (lookup.exceptionOrNull()?.message ?: "unknown error")
                                     }
                                 }
                             },

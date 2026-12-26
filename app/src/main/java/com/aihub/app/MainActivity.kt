@@ -797,7 +797,10 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                         ChatMessage("system", "Relevant user-saved memory notes (reference only; original chat archive is unchanged):\n" +
                                             savedMemories.joinToString("\n") { "- " + it.content })
                                     )
-                                    var requestContext = listOf(ChatMessage("system", TokenSaver.outputDirective)) + memoryContext + selectedContext
+                                    var requestContext = listOf(
+                                        ChatMessage("system", CommanderRole.systemPrompt(McpToolPolicy.eligibleTools(mcpTools).map { it.name })),
+                                        ChatMessage("system", TokenSaver.outputDirective)
+                                    ) + memoryContext + selectedContext
                                     val rawEstimate = estimateTokens(rawQuestion)
                                     val optimizedEstimate = estimateTokens(question)
                                     val savedEstimate = (rawEstimate - optimizedEstimate).coerceAtLeast(0)

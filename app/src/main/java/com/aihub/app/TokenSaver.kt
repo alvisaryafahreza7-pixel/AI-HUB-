@@ -7,45 +7,20 @@ object TokenSaver {
         val output = mutableListOf<String>()
         var inCodeFence = false
         var fenceMarker = ""
-
         for (line in normalizedNewlines.split('\n')) {
             val trimmed = line.trimStart()
-            val marker = when {
-                trimmed.startsWith("```") -> "```"
-                trimmed.startsWith("~~~") -> "~~~"
-                else -> ""
-            }
-
+            val marker = when { trimmed.startsWith("```") -> "```"; trimmed.startsWith("~~~") -> "~~~"; else -> "" }
             if (marker.isNotEmpty()) {
                 output.add(line)
-                if (!inCodeFence) {
-                    inCodeFence = true
-                    fenceMarker = marker
-                } else if (marker == fenceMarker) {
-                    inCodeFence = false
-                    fenceMarker = ""
-                }
+                if (!inCodeFence) { inCodeFence = true; fenceMarker = marker }
+                else if (marker == fenceMarker) { inCodeFence = false; fenceMarker = "" }
                 continue
             }
-
-            if (inCodeFence) {
-                output.add(line)
-                continue
-            }
-
-            if (line.isBlank()) {
-                if (output.takeLast(2).count { it.isBlank() } < 2) output.add("")
-                continue
-            }
-
-            // Keep Markdown indentation; normalize repeated spacing only in prose.
+            if (inCodeFence) { output.add(line); continue }
+            if (line.isBlank()) { if (output.takeLast(2).count { it.isBlank() } < 2) output.add(""); continue }
             val indentation = line.takeWhile { it == ' ' || it == '\t' }
-            val content = line.drop(indentation.length)
-                .replace(Regex("[\\t ]+"), " ")
-                .trimEnd()
+            val content = line.drop(indentation.length).replace(Regex("[\\t ]+"), " ").trimEnd()
             val cleaned = indentation + content
-
-            // Only collapse exact adjacent prose duplicates, never indented/code lines.
             if (indentation.isEmpty() && output.lastOrNull() == cleaned) continue
             output.add(cleaned)
         }

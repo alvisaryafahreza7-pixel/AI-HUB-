@@ -60,6 +60,11 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore) {
     var mcpTools by remember { mutableStateOf(emptyList<McpTool>()) }
     var mcpStatus by remember { mutableStateOf("No MCP server connected") }
     var connectedMcpServer by remember { mutableStateOf("") }
+    var mcpSessionId by remember { mutableStateOf<String?>(null) }
+    var mcpProtocolVersion by remember { mutableStateOf("2025-03-26") }
+    var selectedMcpTool by remember { mutableStateOf("") }
+    var toolArguments by remember { mutableStateOf("{}") }
+    var toolCallResult by remember { mutableStateOf("") }
 
     fun connectMcp(server: McpServerConfig) {
         busy = true
@@ -69,10 +74,15 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore) {
                 val result = withContext(Dispatchers.IO) { McpClient.connectAndListTools(server) }
                 mcpTools = result.tools
                 connectedMcpServer = server.endpoint
+                mcpSessionId = result.sessionId
+                mcpProtocolVersion = result.protocolVersion
+                selectedMcpTool = ""
+                toolCallResult = ""
                 mcpStatus = "Connected • " + result.tools.size + " tools • MCP " + result.protocolVersion
             } catch (e: Exception) {
                 mcpTools = emptyList()
                 connectedMcpServer = ""
+                mcpSessionId = null
                 mcpStatus = "Connection failed: " + (e.message ?: "unknown error")
             }
             busy = false
@@ -231,7 +241,10 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore) {
                                             mcpServers = mcpStore.all()
                                             if (connectedMcpServer == server.endpoint) {
                                                 connectedMcpServer = ""
+                                                mcpSessionId = null
                                                 mcpTools = emptyList()
+                                                selectedMcpTool = ""
+                                                toolCallResult = ""
                                                 mcpStatus = "Server removed"
                                             }
                                         }, enabled = !busy) { Text("Remove") }
@@ -247,11 +260,46 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore) {
                                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(tool.name, style = MaterialTheme.typography.titleSmall)
                                         if (tool.description.isNotBlank()) Text(tool.description, style = MaterialTheme.typography.bodySmall)
+                                        Text(if (tool.readOnly && !tool.destructive) "Server annotation: read-only" else "Execution disabled by safety policy", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                        if (tool.readOnly && !tool.destructive) {
+                                            OutlinedButton(onClick = {
+                                                selectedMcpTool = tool.name
+                                                toolArguments = "{}"
+                                                toolCallResult = ""
+                                            }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(if (selectedMcpTool == tool.name) "Selected" else "Select tool") }
+                                        }
                                     }
                                 }
                             }
+                            val selectedTool = mcpTools.firstOrNull { it.name == selectedMcpTool }
+                            if (selectedTool != null) {
+                                Text("Run read-only tool: " + selectedTool.name, style = MaterialTheme.typography.titleMedium)
+                                OutlinedTextField(value = toolArguments, onValueChange = { toolArguments = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Arguments (JSON object)") }, minLines = 3, maxLines = 8)
+                                Button(onClick = {
+                                    val server = mcpServers.firstOrNull { it.endpoint == connectedMcpServer }
+                                    if (server == null) { toolCallResult = "Reconnect to the MCP server first."; return@Button }
+                                    if (!selectedTool.readOnly || selectedTool.destructive) { toolCallResult = "This tool is blocked by the safety policy."; return@Button }
+                                    try { JSONObject(toolArguments) } catch (_: Exception) { toolCallResult = "Arguments must be a valid JSON object."; return@Button }
+                                    busy = true
+                                    toolCallResult = "Calling tool..."
+                                    scope.launch {
+                                        try {
+                                            val output = withContext(Dispatchers.IO) {
+                                                McpClient.callReadOnlyTool(server, mcpSessionId, mcpProtocolVersion, selectedTool.name, toolArguments)
+                                            }
+                                            toolCallResult = output
+                                        } catch (e: Exception) {
+                                            toolCallResult = "Tool call failed: " + (e.message ?: "unknown error")
+                                        }
+                                        busy = false
+                                    }
+                                }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                                    Text(if (busy) "Calling..." else "Call read-only tool")
+                                }
+                                if (toolCallResult.isNotBlank()) Text(toolCallResult, style = MaterialTheme.typography.bodySmall)
+                            }
                         }
-                        Text("Current stage supports server registration and tools/list discovery. Tool execution and authenticated server profiles are not enabled yet.")
+                        Text("Only tools marked read-only by the server and matching AI Hub's limited name allowlist can be called. Other tools remain disabled.")
                     }
                     else -> {
                         Text("ChatGPT Commander is an external controller connected through a secured HTTPS MCP bridge.")

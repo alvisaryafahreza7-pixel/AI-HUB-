@@ -6,8 +6,18 @@ import org.json.JSONObject
 import java.security.MessageDigest
 
 data class McpServerConfig(val name: String, val endpoint: String, val authToken: String = "")
-data class McpTool(val name: String, val description: String, val inputSchema: String)
-data class McpConnectionResult(val tools: List<McpTool>, val protocolVersion: String, val sessionEstablished: Boolean)
+data class McpTool(
+    val name: String,
+    val description: String,
+    val inputSchema: String,
+    val readOnly: Boolean,
+    val destructive: Boolean
+)
+data class McpConnectionResult(
+    val tools: List<McpTool>,
+    val protocolVersion: String,
+    val sessionId: String?
+)
 
 class McpServerStore(context: Context) {
     private val prefs = context.getSharedPreferences("mcp_server_registry", Context.MODE_PRIVATE)

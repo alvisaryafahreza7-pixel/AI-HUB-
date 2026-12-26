@@ -1,6 +1,13 @@
 package com.aihub.app
 
 import android.os.Bundle
+import android.content.Intent
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -77,6 +84,30 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var automationRecords by remember { mutableStateOf(emptyList<AutomationRecord>()) }
     var automationName by remember { mutableStateOf("") }
     var automationDescription by remember { mutableStateOf("") }
+    var browserAddress by remember { mutableStateOf("https://") }
+    var browserStatus by remember { mutableStateOf("Ready to open a web page in your installed browser.") }
+    var voiceTranscript by remember { mutableStateOf("") }
+    var voiceStatus by remember { mutableStateOf("Voice input uses the Android speech recognition service.") }
+    var ttsReady by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+        if (spoken.isNotBlank()) {
+            voiceTranscript = spoken
+            voiceStatus = "Speech recognized. Review the text before sending it."
+        } else {
+            voiceStatus = "No speech text returned. You can try again or type instead."
+        }
+    }
+    val textToSpeech = remember(context) {
+        TextToSpeech(context) { result -> ttsReady = result == TextToSpeech.SUCCESS }
+    }
+    DisposableEffect(textToSpeech) {
+        onDispose {
+            textToSpeech.stop()
+            textToSpeech.shutdown()
+        }
+    }
 
     LaunchedEffect(Unit) {
         messages = withContext(Dispatchers.IO) { chatStore.loadAll() }
@@ -140,6 +171,82 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         Text("Connect Kilo, then open Chat to send a real request.")
                         Button(onClick = { page = "Providers" }, modifier = Modifier.fillMaxWidth()) { Text("Configure provider") }
                         OutlinedButton(onClick = { page = "Chat" }, modifier = Modifier.fillMaxWidth()) { Text("Open AI Chat") }
+                        OutlinedButton(onClick = { page = "Browser" }, modifier = Modifier.fillMaxWidth()) { Text("Open Browser & Android tools") }
+                        OutlinedButton(onClick = { page = "Voice" }, modifier = Modifier.fillMaxWidth()) { Text("Open Voice Assistant") }
+                    }
+                    "Browser" -> {
+                        Text("Android & Browser Integration", style = MaterialTheme.typography.titleMedium)
+                        Text("Open approved web addresses in an installed browser. AI Hub does not silently browse or control other apps.")
+                        OutlinedTextField(value = browserAddress, onValueChange = { browserAddress = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Web address") }, singleLine = true)
+                        Button(onClick = {
+                            try {
+                                val safeUrl = AndroidFeatureBridge.normalizeWebUrl(browserAddress)
+                                context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(safeUrl)))
+                                browserStatus = "Handed off to your browser: " + safeUrl
+                            } catch (e: Exception) {
+                                browserStatus = "Could not open address: " + (e.message ?: "invalid URL")
+                            }
+                        }, enabled = browserAddress.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Open in browser") }
+                        OutlinedButton(onClick = {
+                            try {
+                                val safeUrl = AndroidFeatureBridge.normalizeWebUrl(browserAddress)
+                                val share = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, safeUrl)
+                                }
+                                context.startActivity(Intent.createChooser(share, "Share web address"))
+                                browserStatus = "Android share sheet opened."
+                            } catch (e: Exception) {
+                                browserStatus = "Could not share address: " + (e.message ?: "invalid URL")
+                            }
+                        }, enabled = browserAddress.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Share address") }
+                        Text(browserStatus, color = MaterialTheme.colorScheme.secondary)
+                        HorizontalDivider()
+                        Text("Android integration status", style = MaterialTheme.typography.titleSmall)
+                        Text("Available now: Android intents for opening web pages and sharing text. Shizuku, device-owner controls, file access, and cross-app automation still require separate adapters, permissions, and device testing.")
+                    }
+                    "Voice" -> {
+                        Text("Voice Assistant", style = MaterialTheme.typography.titleMedium)
+                        Text("Voice input and speech output are user-triggered. No always-on microphone is used.")
+                        Button(onClick = {
+                            try {
+                                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak your message")
+                                }
+                                if (intent.resolveActivity(context.packageManager) != null) {
+                                    speechLauncher.launch(intent)
+                                    voiceStatus = "Listening through Android speech recognition..."
+                                } else {
+                                    voiceStatus = "No compatible speech recognition service is installed."
+                                }
+                            } catch (e: Exception) {
+                                voiceStatus = "Voice input unavailable: " + (e.message ?: "recognition error")
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Speak a message") }
+                        OutlinedTextField(value = voiceTranscript, onValueChange = { voiceTranscript = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Recognized text — review before sending") }, minLines = 3, maxLines = 6)
+                        Button(onClick = {
+                            if (voiceTranscript.isNotBlank()) {
+                                prompt = voiceTranscript
+                                page = "Chat"
+                                voiceStatus = "Text copied to Chat. Review it, then press Send."
+                            }
+                        }, enabled = voiceTranscript.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Use text in Chat") }
+                        OutlinedButton(onClick = {
+                            val latest = messages.lastOrNull { it.role == "assistant" }?.content.orEmpty()
+                            if (latest.isBlank()) {
+                                voiceStatus = "There is no assistant response to read yet."
+                            } else if (!ttsReady) {
+                                voiceStatus = "Text-to-speech engine is not ready on this device."
+                            } else {
+                                textToSpeech.language = Locale.getDefault()
+                                textToSpeech.speak(latest.take(3500), TextToSpeech.QUEUE_FLUSH, null, "aihub-latest-response")
+                                voiceStatus = "Reading the latest response aloud."
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Read latest AI response aloud") }
+                        Text(voiceStatus, color = MaterialTheme.colorScheme.secondary)
+                        Text(if (ttsReady) "Text-to-speech: ready" else "Text-to-speech: initializing or unavailable", style = MaterialTheme.typography.bodySmall)
                     }
                     "Chat" -> {
                         Text("Provider: Kilo AI Gateway", style = MaterialTheme.typography.titleMedium)

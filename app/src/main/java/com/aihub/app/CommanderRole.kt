@@ -15,7 +15,7 @@ object CommanderRole {
     fun systemPrompt(availableReadOnlyTools: List<String> = emptyList()): String {
         val tools = availableReadOnlyTools
             .asSequence()
-            .filter { it.matches(Regex("[A-Za-z0-9_.-]{1,64}")) }
+            .filter { McpToolPolicy.isSafeReadOnlyName(it) }
             .distinct()
             .take(MAX_TOOL_NAMES)
             .toList()

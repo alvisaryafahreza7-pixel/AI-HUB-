@@ -1150,23 +1150,44 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                     val assignedName = agentRecords.firstOrNull { it.id == task.assigneeId }?.name ?: task.assigneeId
                                     Text("Assigned: " + assignedName + " • " + task.status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        if (task.status == "Draft") {
-                                            OutlinedButton(onClick = {
-                                                scope.launch {
-                                                    withContext(Dispatchers.IO) { agentStore.updateAgentTaskStatus(task.id, "Approved") }
-                                                    agentTasks = withContext(Dispatchers.IO) { agentStore.agentTasks() }
-                                                }
-                                            }) { Text("Approve") }
+                                        val nextAction = when (task.status) {
+                                            "Draft" -> "Approved"
+                                            "Approved" -> "In progress"
+                                            "Blocked" -> "In progress"
+                                            "Failed" -> "Approved"
+                                            "In progress" -> "Completed"
+                                            else -> null
                                         }
-                                        if (task.status == "Approved") {
+                                        if (nextAction != null) {
+                                            val actionLabel = when (task.status) {
+                                                "Draft" -> "Approve"
+                                                "Approved" -> "Start tracking"
+                                                "Blocked" -> "Resume tracking"
+                                                "Failed" -> "Retry tracking"
+                                                else -> "Mark complete"
+                                            }
                                             Button(onClick = {
                                                 scope.launch {
-                                                    withContext(Dispatchers.IO) { agentStore.updateAgentTaskStatus(task.id, "Completed") }
+                                                    withContext(Dispatchers.IO) { agentStore.updateAgentTaskStatus(task.id, nextAction) }
                                                     agentTasks = withContext(Dispatchers.IO) { agentStore.agentTasks() }
                                                 }
-                                            }) { Text("Confirm complete") }
+                                            }) { Text(actionLabel) }
                                         }
-                                        if (task.status == "Draft" || task.status == "Approved") {
+                                        if (task.status == "In progress") {
+                                            TextButton(onClick = {
+                                                scope.launch {
+                                                    withContext(Dispatchers.IO) { agentStore.updateAgentTaskStatus(task.id, "Blocked") }
+                                                    agentTasks = withContext(Dispatchers.IO) { agentStore.agentTasks() }
+                                                }
+                                            }) { Text("Blocked") }
+                                            TextButton(onClick = {
+                                                scope.launch {
+                                                    withContext(Dispatchers.IO) { agentStore.updateAgentTaskStatus(task.id, "Failed") }
+                                                    agentTasks = withContext(Dispatchers.IO) { agentStore.agentTasks() }
+                                                }
+                                            }) { Text("Failed") }
+                                        }
+                                        if (task.status in setOf("Draft", "Approved", "In progress", "Blocked", "Failed")) {
                                             TextButton(onClick = {
                                                 scope.launch {
                                                     withContext(Dispatchers.IO) { agentStore.updateAgentTaskStatus(task.id, "Cancelled") }

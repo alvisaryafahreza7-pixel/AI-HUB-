@@ -31,7 +31,6 @@ jobs:
 
   package-debug-apk:
     name: Build debug APK
-    if: github.event_name != 'pull_request'
     needs: bug-hunter
     runs-on: ubuntu-latest
     steps:

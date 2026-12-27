@@ -166,8 +166,10 @@ object A2AClient {
         for (index in 0 until minOf(parts.length(), 100)) {
             val text = parts.optJSONObject(index)?.optString("text").orEmpty()
             if (text.isNotBlank()) {
+                if (target.length >= MAX_RESPONSE_CHARS) return
                 if (target.isNotEmpty()) target.append("\n")
-                target.append(text.take(MAX_RESPONSE_CHARS - target.length))
+                val remaining = (MAX_RESPONSE_CHARS - target.length).coerceAtLeast(0)
+                if (remaining > 0) target.append(text.take(remaining))
             }
         }
     }

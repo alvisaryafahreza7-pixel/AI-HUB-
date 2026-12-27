@@ -1124,7 +1124,12 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                         discoveredTools = mcpTools
                                     )
                                     val eligibleTools = EmbeddedAgentMcpPolicy.eligibleTools(mcpAccess)
-                                    var requestContext = EmbeddedAgentRuntime.buildRequest(history, question)
+                                    val savedMemoryNotes = withContext(Dispatchers.IO) {
+                                        workspaceStore.relevantMemories(question, 5).map { it.content }
+                                    }
+                                    var requestContext = EmbeddedAgentRuntime.buildRequest(
+                                        history, question, eligibleTools.map { it.name }, savedMemoryNotes
+                                    )
                                     val outputLimit = maxOutputTokens.toIntOrNull()?.coerceIn(256, 8192) ?: 1024
                                     var requestedToolCalls = emptyList<OpenAiToolCall>()
                                     streamChat(apiKey, model.trim(), requestContext, outputLimit, eligibleTools).collect { event ->

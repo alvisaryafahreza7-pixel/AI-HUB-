@@ -121,6 +121,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var agentTasks by remember { mutableStateOf(emptyList<AgentTaskRecord>()) }
     var taskExecutionHistory by remember { mutableStateOf(emptyMap<Long, String>()) }
     var runningTaskIds by remember { mutableStateOf(emptySet<Long>()) }
+    var taskExecutionStatus by remember { mutableStateOf("Only approved local-memory lookup tasks can currently be executed.") }
     var agentTaskTitle by remember { mutableStateOf("") }
     var agentTaskDetails by remember { mutableStateOf("") }
     var agentTaskAssignee by remember { mutableStateOf("main") }
@@ -1674,6 +1675,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         }
                         Text("Local task board", style = MaterialTheme.typography.titleMedium)
                         Text("Tasks are stored on this device. Approval authorizes the supported local memory lookup below; task completion is recorded only after that lookup actually runs. General device actions and external-agent execution are not available here yet.")
+                        Text(taskExecutionStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         OutlinedTextField(value = agentTaskTitle, onValueChange = { agentTaskTitle = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Task title") }, singleLine = true)
                         OutlinedTextField(value = agentTaskDetails, onValueChange = { agentTaskDetails = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Task brief / expected result") }, minLines = 2, maxLines = 4)
                         Text("Assign profile (only active or connected agents can receive tasks)", style = MaterialTheme.typography.labelMedium)
@@ -1759,9 +1761,9 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                                                     agentStore.latestTaskExecutionJson(task.id).orEmpty()
                                                                 })
                                                                 agentTasks = withContext(Dispatchers.IO) { agentStore.agentTasks() }
-                                                                chatStatus = "Local memory lookup: " + outcome.summary
+                                                                taskExecutionStatus = "Local memory lookup: " + outcome.summary
                                                             } catch (e: Exception) {
-                                                                chatStatus = "Task execution failed: " + (e.message ?: "unknown error")
+                                                                taskExecutionStatus = "Task execution failed: " + (e.message ?: "unknown error")
                                                                 agentTasks = withContext(Dispatchers.IO) { agentStore.agentTasks() }
                                                             } finally {
                                                                 runningTaskIds = runningTaskIds - task.id

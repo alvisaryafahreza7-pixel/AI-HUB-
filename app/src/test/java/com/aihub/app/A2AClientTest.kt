@@ -12,6 +12,13 @@ class A2AClientTest {
         assertNull(A2AClient.normalizeHttpsUrl("file:///tmp/card"))
         assertNull(A2AClient.normalizeHttpsUrl("https://user:pass@agent.example/card"))
         assertNull(A2AClient.normalizeHttpsUrl("https://agent.example/card?token=x"))
+        assertNull(A2AClient.normalizeHttpsUrl("https://10.0.0.8/a2a"))
+        assertNull(A2AClient.normalizeHttpsUrl("https://192.168.1.20/a2a"))
+        assertNull(A2AClient.normalizeHttpsUrl("https://172.16.0.5/a2a"))
+        assertNull(A2AClient.normalizeHttpsUrl("https://169.254.1.2/a2a"))
+        assertNull(A2AClient.normalizeHttpsUrl("https://127.1/a2a"))
+        assertNull(A2AClient.normalizeHttpsUrl("https://printer.local/a2a"))
+        assertNull(A2AClient.normalizeHttpsUrl("https://agent.internal/a2a"))
     }
 
     @Test fun parsesOnlySupportedJsonRpcProtocolAndBoundsSkills() {

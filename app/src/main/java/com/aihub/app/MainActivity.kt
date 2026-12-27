@@ -937,7 +937,8 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                             savedMemories.joinToString("\n") { "- " + it.content })
                                     )
                                     var requestContext = listOf(
-                                        ChatMessage("system", CommanderRole.systemPrompt(McpToolPolicy.eligibleTools(mcpTools).map { it.name })),
+                                        ChatMessage("system", CommanderRole.systemPrompt(if (autoMcpToolsEnabled) McpToolPolicy.eligibleTools(mcpTools).map { it.name } else emptyList())),
+                                        ChatMessage("system", MainAgentRole.systemPrompt()),
                                         ChatMessage("system", TokenSaver.outputDirective)
                                     ) + memoryContext + selectedContext
                                     val rawEstimate = estimateTokens(rawQuestion)
@@ -1485,6 +1486,13 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                             commanderPlanText = ""
                                         }
                                     }, modifier = Modifier.fillMaxWidth()) { Text("Save draft") }
+                                    OutlinedButton(onClick = {
+                                        val goal = commanderGoal.trim()
+                                        val plan = commanderPlanText.trim()
+                                        embeddedAgentPrompt = "Commander handoff for review\\nGoal: " + goal + "\\nPlan draft:\\n" + plan + "\\n\\nReview the plan, identify missing details or risks, and produce the requested deliverable. Do not claim to execute unavailable actions."
+                                        page = "Embedded Agent"
+                                        commanderStatus = "Prepared a handoff to Embedded Agent. Review the task and press Send there to begin; nothing has been executed yet."
+                                    }, modifier = Modifier.fillMaxWidth()) { Text("Prepare handoff to Embedded Agent") }
                                 }
                             }
                         }

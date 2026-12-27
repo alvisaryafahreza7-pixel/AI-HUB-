@@ -4,6 +4,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AgentTaskPolicyTest {
+    @Test fun manualUpdatesCannotForgeExecutionStates() {
+        assertTrue(AgentTaskPolicy.isManualStatusAllowed("Approved"))
+        assertTrue(AgentTaskPolicy.isManualStatusAllowed("Cancelled"))
+        assertFalse(AgentTaskPolicy.isManualStatusAllowed("In progress"))
+        assertFalse(AgentTaskPolicy.isManualStatusAllowed("Completed"))
+        assertFalse(AgentTaskPolicy.isManualStatusAllowed("Failed"))
+    }
+
     @Test fun approvalDoesNotMarkTaskComplete() {
         assertTrue(AgentTaskPolicy.canTransition("Draft", "Approved"))
         assertFalse(AgentTaskPolicy.canTransition("Approved", "Completed"))

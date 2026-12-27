@@ -1623,10 +1623,10 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                     OutlinedButton(onClick = {
                                         val goal = commanderGoal.trim()
                                         val plan = commanderPlanText.trim()
-                                        embeddedAgentPrompt = "Commander handoff for review\nGoal: " + goal + "\nPlan draft:\n" + plan + "\n\nReview the plan, identify missing details or risks, and produce the requested deliverable. Do not claim to execute unavailable actions."
-                                        page = "Embedded Agent"
-                                        commanderStatus = "Prepared a handoff to Embedded Agent. Review the task and press Send there to begin; nothing has been executed yet."
-                                    }, modifier = Modifier.fillMaxWidth()) { Text("Prepare handoff to Embedded Agent") }
+                                        prompt = "Commander plan submitted for Main Agent coordination\nGoal: " + goal + "\nPlan draft:\n" + plan + "\n\nReview this plan as the local execution coordinator. Identify missing details, risks, prerequisites, and which steps are actually supported by connected capabilities. Decide whether a specialist review by the Embedded Agent would help, but do not claim delegation or execution until it is explicitly prepared and sent. Return a safe, prioritized next-step recommendation."
+                                        page = "Chat"
+                                        commanderStatus = "Prepared the plan for Main Agent review. Open Chat and press Send; no specialist task or external action has been executed."
+                                    }, modifier = Modifier.fillMaxWidth()) { Text("Send plan to Main Agent for review") }
                                 }
                             }
                         }

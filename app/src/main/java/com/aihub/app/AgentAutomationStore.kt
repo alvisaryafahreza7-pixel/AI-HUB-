@@ -80,7 +80,9 @@ class AgentAutomationStore(context: Context) : SQLiteOpenHelper(context.applicat
         return out
     }
     fun updateAgentTaskStatus(id: Long, status: String) {
-        require(status in setOf("Approved", "Completed", "Cancelled")) { "Unsupported task status" }
+        require(status in setOf("Approved", "Cancelled")) {
+            "Only approval and cancellation are manual. Execution outcomes must be recorded by AgentTaskRuntime."
+        }
         val current = agentTasks().firstOrNull { it.id == id } ?: throw IllegalArgumentException("Task not found")
         require(AgentTaskPolicy.canTransition(current.status, status)) { "Invalid task status transition" }
         val values = android.content.ContentValues().apply { put("status", status) }

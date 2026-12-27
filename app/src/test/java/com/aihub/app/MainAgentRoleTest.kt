@@ -11,6 +11,15 @@ class MainAgentRoleTest {
         assertTrue(prompt.contains("External agents are unavailable"))
     }
 
+
+    @Test fun embeddedAgentIsListedAsFirstPartyWithoutPretendingItIsAnExternalAdapter() {
+        val embedded = AgentOrchestrator.defaultProfiles.firstOrNull { it.id == "embedded" }
+        assertTrue(embedded != null)
+        assertTrue(embedded!!.name.contains("Embedded Agent"))
+        assertTrue(embedded.status == "Active chat")
+        assertTrue(!AgentOrchestrator.canAssign("embedded"))
+    }
+
     @Test fun requiresApprovalAndTruthfulExecutionReporting() {
         val prompt = MainAgentRole.systemPrompt()
         assertTrue(prompt.contains("Ask before consequential"))

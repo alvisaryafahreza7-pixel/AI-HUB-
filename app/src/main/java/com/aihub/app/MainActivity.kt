@@ -1731,20 +1731,27 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     }
 }
 
-private fun testProvider(baseUrl: String, key: String): String = try {
-    val normalized = AiProviderRouter.normalizeBaseUrl(baseUrl)
-        ?: return "Invalid provider base URL. Use HTTPS, or HTTP only for localhost."
-    val request = Request.Builder().url(normalized + "/models")
-        .header("Authorization", "Bearer " + key).get().build()
-    httpClient.newCall(request).execute().use { response ->
-        when(response.code) {
-            200 -> "Connected: provider models endpoint responded successfully."
-            401, 403 -> "Authentication rejected (HTTP " + response.code + "). Check the API key."
-            429 -> "Rate limited (HTTP 429). Wait before retrying."
-            else -> "Provider returned HTTP " + response.code + "."
+private fun testProvider(baseUrl: String, key: String): String {
+    return try {
+        val normalized = AiProviderRouter.normalizeBaseUrl(baseUrl)
+        if (normalized == null) {
+            "Invalid provider base URL. Use HTTPS, or HTTP only for localhost."
+        } else {
+            val request = Request.Builder().url(normalized + "/models")
+                .header("Authorization", "Bearer " + key).get().build()
+            httpClient.newCall(request).execute().use { response ->
+                when(response.code) {
+                    200 -> "Connected: provider models endpoint responded successfully."
+                    401, 403 -> "Authentication rejected (HTTP " + response.code + "). Check the API key."
+                    429 -> "Rate limited (HTTP 429). Wait before retrying."
+                    else -> "Provider returned HTTP " + response.code + "."
+                }
+            }
         }
+    } catch (e: Exception) {
+        "Connection failed: " + (e.message ?: "network error")
     }
-} catch (e: Exception) { "Connection failed: " + (e.message ?: "network error") }
+}
 
 private fun streamChatWithFallback(
     primary: AiProviderEndpoint,

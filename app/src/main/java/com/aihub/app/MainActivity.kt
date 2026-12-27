@@ -80,7 +80,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var busy by remember { mutableStateOf(false) }
     var page by remember { mutableStateOf(if (initialSharedText.isNotBlank()) "Commander" else "Overview") }
     var hubSearchQuery by remember { mutableStateOf("") }
-    var model by remember { mutableStateOf("kilo-auto/efficient") }
+    var model by remember(context) { mutableStateOf(settings.getString("ai_primary_model", "kilo-auto/efficient") ?: "kilo-auto/efficient") }
     var prompt by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(emptyList<ChatMessage>()) }
     var historyLoaded by remember { mutableStateOf(false) }
@@ -875,8 +875,8 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                     }
                     "Chat" -> {
                         Text("Provider: Kilo AI Gateway", style = MaterialTheme.typography.titleMedium)
-                        OutlinedTextField(value = model, onValueChange = { model = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Model ID") }, singleLine = true)
-                        Text("Use a model ID available to your Kilo account.")
+                        OutlinedTextField(value = model, onValueChange = { model = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Primary model ID") }, singleLine = true)
+                        Text("Use a model ID supported by your configured primary provider.")
                         OutlinedTextField(value = maxOutputTokens, onValueChange = { value -> maxOutputTokens = value.filter { it.isDigit() }.take(5) }, modifier = Modifier.fillMaxWidth(), label = { Text("Max output tokens (256–8192)") }, singleLine = true)
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1256,6 +1256,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                     "Providers" -> {
                         Text("Primary AI provider", style = MaterialTheme.typography.titleMedium)
                         Text("OpenAI-compatible endpoint. Kilo is preconfigured; you can use another HTTPS-compatible gateway.")
+                        OutlinedTextField(value = model, onValueChange = { model = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Primary model ID") }, singleLine = true)
                         OutlinedTextField(value = apiBaseUrl, onValueChange = { apiBaseUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Primary API base URL") }, placeholder = { Text(AiProviderRouter.DEFAULT_BASE_URL) }, singleLine = true)
                         OutlinedTextField(value = apiKey, onValueChange = { apiKey = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Primary API key") }, placeholder = { Text("Paste key here") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
                         Button(onClick = {
@@ -1264,7 +1265,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 status = "Invalid base URL. Use HTTPS, or HTTP only for localhost."
                             } else {
                                 apiBaseUrl = normalized
-                                settings.edit().putString("ai_primary_base_url", normalized).apply()
+                                settings.edit().putString("ai_primary_base_url", normalized).putString("ai_primary_model", model.trim()).apply()
                                 secrets.save(apiKey)
                                 status = if (apiKey.isBlank()) "Primary API key cleared." else "Primary provider saved securely on this device."
                             }

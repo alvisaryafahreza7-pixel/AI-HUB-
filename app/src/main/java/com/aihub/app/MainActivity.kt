@@ -72,6 +72,10 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var embeddedAgentBusy by remember { mutableStateOf(false) }
     var embeddedAgentMcpEnabled by remember(context) { mutableStateOf(settings.getBoolean("embedded_agent_mcp_tools", false)) }
     var apiKey by remember { mutableStateOf(secrets.read()) }
+    var apiBaseUrl by remember(context) { mutableStateOf(settings.getString("ai_primary_base_url", AiProviderRouter.DEFAULT_BASE_URL) ?: AiProviderRouter.DEFAULT_BASE_URL) }
+    var fallbackApiKey by remember { mutableStateOf(secrets.readSecret("fallback_provider")) }
+    var fallbackApiBaseUrl by remember(context) { mutableStateOf(settings.getString("ai_fallback_base_url", "") ?: "") }
+    var fallbackModel by remember(context) { mutableStateOf(settings.getString("ai_fallback_model", "kilo-auto/efficient") ?: "kilo-auto/efficient") }
     var status by remember { mutableStateOf("Not tested") }
     var busy by remember { mutableStateOf(false) }
     var page by remember { mutableStateOf(if (initialSharedText.isNotBlank()) "Commander" else "Overview") }
@@ -204,6 +208,18 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
         taskExecutionHistory = withContext(Dispatchers.IO) {
             agentTasks.mapNotNull { task -> agentStore.latestTaskExecutionJson(task.id)?.let { task.id to it } }.toMap()
         }
+    }
+
+    fun configuredChatStream(
+        history: List<ChatMessage>,
+        outputTokens: Int,
+        tools: List<McpTool> = emptyList()
+    ): Flow<StreamEvent> {
+        val primary = AiProviderEndpoint("Primary", apiBaseUrl, apiKey, model.trim())
+        val fallback = if (fallbackApiBaseUrl.isNotBlank() && fallbackApiKey.isNotBlank()) {
+            AiProviderEndpoint("Fallback", fallbackApiBaseUrl, fallbackApiKey, fallbackModel.trim().ifBlank { model.trim() })
+        } else null
+        return streamChatWithFallback(primary, fallback, history, outputTokens, tools)
     }
 
     fun connectMcp(server: McpServerConfig) {
@@ -930,7 +946,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                     tokenStatus = "Archive: " + updatedHistory.size + " messages • Input estimate: " + rawEstimate + " → " + optimizedEstimate + " • Context sent: about " + estimateTokens(requestContext.joinToString(" ") { it.content }) + " tokens • Input saved: " + savedEstimate
                                     val eligibleTools = if (autoMcpToolsEnabled) McpToolPolicy.eligibleTools(mcpTools) else emptyList()
                                     var requestedToolCalls = emptyList<OpenAiToolCall>()
-                                    streamChat(apiKey, model.trim(), requestContext, outputLimit, eligibleTools).collect { event ->
+                                    configuredChatStream(requestContext, outputLimit, eligibleTools).collect { event ->
                                         if (event.delta != null) {
                                             responseText.append(event.delta)
                                             streamingText = responseText.toString()
@@ -998,7 +1014,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                         chatStatus = "Agent tool round $toolRound completed ($totalToolCalls/" +
                                             McpToolPolicy.MAX_TOTAL_CALLS_PER_TURN + "). Requesting next step..."
                                         var nextToolCalls = emptyList<OpenAiToolCall>()
-                                        streamChat(apiKey, model.trim(), requestContext, outputLimit, eligibleTools).collect { event ->
+                                        configuredChatStream(requestContext, outputLimit, eligibleTools).collect { event ->
                                             if (event.delta != null) {
                                                 responseText.append(event.delta)
                                                 streamingText = responseText.toString()
@@ -1134,7 +1150,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                     )
                                     val outputLimit = maxOutputTokens.toIntOrNull()?.coerceIn(256, 8192) ?: 1024
                                     var requestedToolCalls = emptyList<OpenAiToolCall>()
-                                    streamChat(apiKey, model.trim(), requestContext, outputLimit, eligibleTools).collect { event ->
+                                    configuredChatStream(requestContext, outputLimit, eligibleTools).collect { event ->
                                         if (event.delta != null) {
                                             response.append(event.delta)
                                             embeddedAgentStreaming = response.toString()
@@ -1195,7 +1211,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                         embeddedAgentStreaming = ""
                                         embeddedAgentStatus = "Embedded Agent completed MCP round " + toolRound + " (" + toolCallsMade + "/" + EmbeddedAgentMcpPolicy.MAX_CALLS_PER_TURN + ")."
                                         requestedToolCalls = emptyList()
-                                        streamChat(apiKey, model.trim(), requestContext, outputLimit, eligibleTools).collect { event ->
+                                        configuredChatStream(requestContext, outputLimit, eligibleTools).collect { event ->
                                             if (event.delta != null) {
                                                 response.append(event.delta)
                                                 embeddedAgentStreaming = response.toString()
@@ -1238,26 +1254,57 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         Text(embeddedAgentStatus, color = MaterialTheme.colorScheme.secondary)
                     }
                     "Providers" -> {
-                        Text("Kilo AI Gateway", style = MaterialTheme.typography.titleMedium)
-                        Text("OpenAI-compatible API • Models endpoint test")
-                        OutlinedTextField(value = apiKey, onValueChange = { apiKey = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Kilo API key") }, placeholder = { Text("Paste key here") }, singleLine = true)
+                        Text("Primary AI provider", style = MaterialTheme.typography.titleMedium)
+                        Text("OpenAI-compatible endpoint. Kilo is preconfigured; you can use another HTTPS-compatible gateway.")
+                        OutlinedTextField(value = apiBaseUrl, onValueChange = { apiBaseUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Primary API base URL") }, placeholder = { Text(AiProviderRouter.DEFAULT_BASE_URL) }, singleLine = true)
+                        OutlinedTextField(value = apiKey, onValueChange = { apiKey = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Primary API key") }, placeholder = { Text("Paste key here") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
                         Button(onClick = {
-                            secrets.save(apiKey)
-                            status = if (apiKey.isBlank()) "API key cleared" else "Key saved securely on this device"
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Save API key") }
+                            val normalized = AiProviderRouter.normalizeBaseUrl(apiBaseUrl)
+                            if (normalized == null) {
+                                status = "Invalid base URL. Use HTTPS, or HTTP only for localhost."
+                            } else {
+                                apiBaseUrl = normalized
+                                settings.edit().putString("ai_primary_base_url", normalized).apply()
+                                secrets.save(apiKey)
+                                status = if (apiKey.isBlank()) "Primary API key cleared." else "Primary provider saved securely on this device."
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Save primary provider") }
                         Button(onClick = {
-                            if (apiKey.isBlank()) { status = "Enter an API key first"; return@Button }
+                            if (apiKey.isBlank()) { status = "Enter a primary API key first"; return@Button }
                             busy = true
-                            status = "Checking Kilo..."
+                            status = "Checking primary provider..."
                             scope.launch {
-                                status = withContext(Dispatchers.IO) { testKilo(apiKey) }
+                                status = withContext(Dispatchers.IO) { testProvider(apiBaseUrl, apiKey) }
                                 busy = false
                             }
                         }, enabled = !busy && apiKey.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-                            Text(if (busy) "Testing..." else "Test connection")
+                            Text(if (busy) "Testing..." else "Test primary connection")
                         }
+                        HorizontalDivider()
+                        Text("Optional fallback provider", style = MaterialTheme.typography.titleMedium)
+                        Text("Used only when the primary provider fails before returning any response. Configure a separate key and compatible model.")
+                        OutlinedTextField(value = fallbackApiBaseUrl, onValueChange = { fallbackApiBaseUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Fallback API base URL") }, singleLine = true)
+                        OutlinedTextField(value = fallbackApiKey, onValueChange = { fallbackApiKey = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Fallback API key") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                        OutlinedTextField(value = fallbackModel, onValueChange = { fallbackModel = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Fallback model ID") }, singleLine = true)
+                        Button(onClick = {
+                            if (fallbackApiBaseUrl.isBlank() && fallbackApiKey.isBlank()) {
+                                settings.edit().remove("ai_fallback_base_url").remove("ai_fallback_model").apply()
+                                secrets.saveSecret("fallback_provider", "")
+                                status = "Fallback provider disabled."
+                            } else {
+                                val normalized = AiProviderRouter.normalizeBaseUrl(fallbackApiBaseUrl)
+                                if (normalized == null || fallbackApiKey.isBlank() || fallbackModel.isBlank()) {
+                                    status = "Fallback requires a valid HTTPS/local base URL, API key, and model ID."
+                                } else {
+                                    fallbackApiBaseUrl = normalized
+                                    settings.edit().putString("ai_fallback_base_url", normalized).putString("ai_fallback_model", fallbackModel.trim()).apply()
+                                    secrets.saveSecret("fallback_provider", fallbackApiKey)
+                                    status = "Fallback provider saved securely."
+                                }
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Save fallback provider") }
                         Text(status, color = MaterialTheme.colorScheme.secondary)
-                        Text("Endpoint: https://ai-gateway.kilo.ai/api/v1/models")
+                        Text("Primary model: " + model + " • Fallback: " + if (fallbackApiBaseUrl.isBlank() || fallbackApiKey.isBlank()) "disabled" else fallbackModel)
                     }
                     "MCP" -> {
                         Text("MCP server registry", style = MaterialTheme.typography.titleMedium)
@@ -1393,8 +1440,8 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                         ChatMessage("system", "Create a clear, prioritized, actionable plan. Identify prerequisites, risks, and which steps require user approval. Planning only: do not claim to execute any step or use unavailable tools."),
                                         ChatMessage("user", goal)
                                     )
-                                    streamChat(
-                                        apiKey, model.trim(), commanderRequest,
+                                    configuredChatStream(
+                                        commanderRequest,
                                         maxOutputTokens.toIntOrNull()?.coerceIn(256, 8192) ?: 1024,
                                         emptyList()
                                     ).collect { event ->

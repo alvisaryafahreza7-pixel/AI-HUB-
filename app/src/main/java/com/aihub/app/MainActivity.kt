@@ -98,6 +98,14 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var connectedMcpServer by remember { mutableStateOf("") }
     var mcpSessionId by remember { mutableStateOf<String?>(null) }
     var mcpProtocolVersion by remember { mutableStateOf("2025-03-26") }
+    var a2aCardUrl by remember(context) { mutableStateOf(settings.getString("a2a_agent_card_url", "") ?: "") }
+    var a2aToken by remember { mutableStateOf(secrets.readSecret("a2a_agent")) }
+    var a2aAgentCard by remember { mutableStateOf<A2AAgentCard?>(null) }
+    var a2aStatus by remember { mutableStateOf("No external A2A agent connected.") }
+    var a2aTaskText by remember { mutableStateOf("") }
+    var a2aResult by remember { mutableStateOf("") }
+    var a2aBusy by remember { mutableStateOf(false) }
+    var a2aSendApproved by remember { mutableStateOf(false) }
     var selectedMcpTool by remember { mutableStateOf("") }
     var toolArguments by remember { mutableStateOf("{}") }
     var toolCallResult by remember { mutableStateOf("") }
@@ -250,7 +258,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
             NavigationBar {
                 listOf("Overview", "Chat", "Agents", "Tools", "More").forEach { item ->
                     NavigationBarItem(
-                        selected = if (item == "Tools") page in listOf("Tools", "Browser", "Voice", "MCP", "Integrations", "Cloud")
+                        selected = if (item == "Tools") page in listOf("Tools", "Browser", "Voice", "MCP", "A2A", "Integrations", "Cloud")
                             else if (item == "More") page in listOf("More", "Providers", "Commander", "Memory", "Skills", "Automation")
                             else page == item,
                         onClick = { page = item },
@@ -280,6 +288,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         val toolDestinations = listOf(
                             "MCP" to "MCP Servers & Tools",
                             "Integrations" to "Android Integrations",
+                            "A2A" to "External A2A Agents",
                             "Cloud" to "Cloud Services",
                             "Browser" to "Browser",
                             "Voice" to "Voice Assistant"
@@ -1307,6 +1316,131 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         }, modifier = Modifier.fillMaxWidth()) { Text("Save fallback provider") }
                         Text(status, color = MaterialTheme.colorScheme.secondary)
                         Text("Primary model: " + model + " • Fallback: " + if (fallbackApiBaseUrl.isBlank() || fallbackApiKey.isBlank()) "disabled" else fallbackModel)
+                    }
+                    "A2A" -> {
+                        Text("External Agent2Agent (A2A)", style = MaterialTheme.typography.titleMedium)
+                        Text("Connect an agent that exposes the A2A 1.0 JSON-RPC protocol. AndroidHarness, Lyra Code, or other apps are not considered connected unless they provide a compatible Agent Card endpoint.")
+                        OutlinedTextField(
+                            value = a2aCardUrl,
+                            onValueChange = { a2aCardUrl = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Agent Card URL") },
+                            placeholder = { Text("https://agent.example/.well-known/agent-card.json") },
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = a2aToken,
+                            onValueChange = { a2aToken = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Bearer token (optional)") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true
+                        )
+                        Text("Only HTTPS endpoints are accepted, except localhost for development. Bearer tokens are encrypted with Android Keystore.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        Button(onClick = {
+                            val url = a2aCardUrl.trim()
+                            if (A2AClient.normalizeHttpsUrl(url) == null) {
+                                a2aStatus = "Invalid Agent Card URL. Use HTTPS, or HTTP only for localhost."
+                                return@Button
+                            }
+                            a2aBusy = true
+                            a2aStatus = "Discovering A2A Agent Card..."
+                            scope.launch {
+                                try {
+                                    val card = withContext(Dispatchers.IO) { A2AClient.discover(url, a2aToken.trim()) }
+                                    a2aAgentCard = card
+                                    settings.edit().putString("a2a_agent_card_url", url).apply()
+                                    secrets.saveSecret("a2a_agent", a2aToken.trim())
+                                    agentRecords = AgentOrchestrator.defaultProfiles + AgentRecord(
+                                        "a2a-remote", card.name, card.description, "Connected (A2A 1.0)"
+                                    )
+                                    a2aStatus = "Connected to " + card.name + " • A2A " + card.protocolVersion
+                                } catch (e: Exception) {
+                                    a2aAgentCard = null
+                                    a2aStatus = "A2A discovery failed: " + (e.message ?: "connection error")
+                                } finally {
+                                    a2aBusy = false
+                                }
+                            }
+                        }, enabled = !a2aBusy && a2aCardUrl.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                            Text(if (a2aBusy) "Connecting..." else "Discover and connect")
+                        }
+                        Text(a2aStatus, color = MaterialTheme.colorScheme.secondary)
+                        val connectedCard = a2aAgentCard
+                        if (connectedCard != null) {
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(connectedCard.name, style = MaterialTheme.typography.titleMedium)
+                                    Text(connectedCard.description)
+                                    Text("Endpoint: " + connectedCard.endpoint, style = MaterialTheme.typography.bodySmall)
+                                    Text("Streaming: " + if (connectedCard.supportsStreaming) "supported by card (send currently uses bounded request/response)" else "not declared")
+                                    Text("Skills", style = MaterialTheme.typography.titleSmall)
+                                    if (connectedCard.skills.isEmpty()) Text("No skills declared.")
+                                    connectedCard.skills.forEach { skill ->
+                                        Text("• " + skill.name + if (skill.description.isBlank()) "" else " — " + skill.description, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                            HorizontalDivider()
+                            Text("Delegate a task", style = MaterialTheme.typography.titleMedium)
+                            Text("The task text will be sent to the remote agent. The remote service may process it under its own rules, retain it, or incur costs. Send only information you are comfortable sharing and use agents you trust.")
+                            OutlinedTextField(
+                                value = a2aTaskText,
+                                onValueChange = { a2aTaskText = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Task for external agent") },
+                                minLines = 3,
+                                maxLines = 7
+                            )
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Checkbox(checked = a2aSendApproved, onCheckedChange = { a2aSendApproved = it })
+                                Text("I approve sending this task to the connected external agent.")
+                            }
+                            Button(onClick = {
+                                if (!a2aSendApproved) {
+                                    a2aStatus = "Confirm that you approve sending this task."
+                                    return@Button
+                                }
+                                val task = a2aTaskText.trim()
+                                if (task.isBlank() || task.length > A2AClient.MAX_TASK_CHARS) {
+                                    a2aStatus = "Enter a task under 10,000 characters."
+                                    return@Button
+                                }
+                                a2aBusy = true
+                                a2aResult = ""
+                                a2aStatus = "Sending task to " + connectedCard.name + "..."
+                                scope.launch {
+                                    try {
+                                        val result = withContext(Dispatchers.IO) {
+                                            A2AClient.sendMessage(connectedCard, a2aToken.trim(), task)
+                                        }
+                                        a2aResult = "State: " + result.state +
+                                            (result.taskId?.let { "\\nTask ID: " + it } ?: "") +
+                                            (if (result.text.isBlank()) "" else "\\n\\n" + result.text)
+                                        a2aStatus = "Remote agent response received."
+                                        a2aSendApproved = false
+                                    } catch (e: Exception) {
+                                        a2aStatus = "A2A task failed: " + (e.message ?: "remote error")
+                                    } finally {
+                                        a2aBusy = false
+                                    }
+                                }
+                            }, enabled = !a2aBusy && a2aSendApproved && a2aTaskText.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                                Text(if (a2aBusy) "Sending..." else "Send approved task")
+                            }
+                            if (a2aResult.isNotBlank()) {
+                                Card(Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(12.dp)) { Text(a2aResult) }
+                                }
+                            }
+                            OutlinedButton(onClick = {
+                                a2aAgentCard = null
+                                a2aResult = ""
+                                a2aSendApproved = false
+                                agentRecords = AgentOrchestrator.defaultProfiles
+                                a2aStatus = "Disconnected. Saved credentials remain until you clear them."
+                            }, enabled = !a2aBusy, modifier = Modifier.fillMaxWidth()) { Text("Disconnect") }
+                        }
                     }
                     "MCP" -> {
                         Text("MCP server registry", style = MaterialTheme.typography.titleMedium)

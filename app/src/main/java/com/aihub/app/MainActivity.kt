@@ -120,6 +120,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var agentRecords by remember { mutableStateOf(emptyList<AgentRecord>()) }
     var agentTasks by remember { mutableStateOf(emptyList<AgentTaskRecord>()) }
     var taskExecutionHistory by remember { mutableStateOf(emptyMap<Long, String>()) }
+    var runningTaskIds by remember { mutableStateOf(emptySet<Long>()) }
     var agentTaskTitle by remember { mutableStateOf("") }
     var agentTaskDetails by remember { mutableStateOf("") }
     var agentTaskAssignee by remember { mutableStateOf("main") }
@@ -1672,7 +1673,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                             }
                         }
                         Text("Local task board", style = MaterialTheme.typography.titleMedium)
-                        Text("Tasks are stored on this device. Approval records authorization only; marking a task complete is a manual confirmation, not proof of external agent execution.")
+                        Text("Tasks are stored on this device. Approval authorizes the supported local memory lookup below; task completion is recorded only after that lookup actually runs. General device actions and external-agent execution are not available here yet.")
                         OutlinedTextField(value = agentTaskTitle, onValueChange = { agentTaskTitle = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Task title") }, singleLine = true)
                         OutlinedTextField(value = agentTaskDetails, onValueChange = { agentTaskDetails = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Task brief / expected result") }, minLines = 2, maxLines = 4)
                         Text("Assign profile (only active or connected agents can receive tasks)", style = MaterialTheme.typography.labelMedium)
@@ -1715,44 +1716,62 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                         Text("Execution history: No execution recorded.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        val nextAction = when (task.status) {
-                                            "Draft" -> "Approved"
-                                            "Approved" -> "In progress"
-                                            "Blocked" -> "In progress"
-                                            "Failed" -> "Approved"
-                                            "In progress" -> "Completed"
-                                            else -> null
-                                        }
-                                        if (nextAction != null) {
-                                            val actionLabel = when (task.status) {
-                                                "Draft" -> "Approve"
-                                                "Approved" -> "Set in progress (manual)"
-                                                "Blocked" -> "Resume status (manual)"
-                                                "Failed" -> "Re-approve (manual)"
-                                                else -> "Confirm complete manually"
+                                        when (task.status) {
+                                            "Draft", "Failed" -> {
+                                                Button(onClick = {
+                                                    scope.launch {
+                                                        withContext(Dispatchers.IO) { agentStore.updateAgentTaskStatus(task.id, "Approved") }
+                                                        agentTasks = withContext(Dispatchers.IO) { agentStore.agentTasks() }
+                                                    }
+                                                }) { Text(if (task.status == "Draft") "Approve" else "Re-approve") }
                                             }
-                                            Button(onClick = {
-                                                scope.launch {
-                                                    withContext(Dispatchers.IO) { agentStore.updateAgentTaskStatus(task.id, nextAction) }
-                                                    agentTasks = withContext(Dispatchers.IO) { agentStore.agentTasks() }
-                                                }
-                                            }) { Text(actionLabel) }
+                                            "Approved" -> {
+                                                Button(
+                                                    enabled = task.id !in runningTaskIds,
+                                                    onClick = {
+                                                        runningTaskIds = runningTaskIds + task.id
+                                                        scope.launch {
+                                                            try {
+                                                                val outcome = withContext(Dispatchers.IO) {
+                                                                    val runId = agentStore.beginTaskExecution(task.id)
+                                                                    val query = task.details.ifBlank { task.title }
+                                                                    val runtime = AgentTaskRuntime(
+                                                                        executor = AgentStepExecutor { step ->
+                                                                            val matches = workspaceStore.relevantMemories(step.title, 5)
+                                                                            if (matches.isEmpty()) {
+                                                                                "No matching saved notes found on this device."
+                                                                            } else {
+                                                                                matches.joinToString("\n\n") { "- " + it.content.take(900) }
+                                                                            }
+                                                                        }
+                                                                    )
+                                                                    val result = runtime.run(
+                                                                        listOf(AgentPlanStep(
+                                                                            id = "local-memory-lookup",
+                                                                            title = query,
+                                                                            kind = AgentStepKind.LOCAL_READ
+                                                                        ))
+                                                                    )
+                                                                    agentStore.finishTaskExecution(runId, result)
+                                                                    result
+                                                                }
+                                                                taskExecutionHistory = taskExecutionHistory + (task.id to withContext(Dispatchers.IO) {
+                                                                    agentStore.latestTaskExecutionJson(task.id).orEmpty()
+                                                                })
+                                                                agentTasks = withContext(Dispatchers.IO) { agentStore.agentTasks() }
+                                                                chatStatus = "Local memory lookup: " + outcome.summary
+                                                            } catch (e: Exception) {
+                                                                chatStatus = "Task execution failed: " + (e.message ?: "unknown error")
+                                                                agentTasks = withContext(Dispatchers.IO) { agentStore.agentTasks() }
+                                                            } finally {
+                                                                runningTaskIds = runningTaskIds - task.id
+                                                            }
+                                                        }
+                                                    }
+                                                ) { Text(if (task.id in runningTaskIds) "Running…" else "Run local memory lookup") }
+                                            }
                                         }
-                                        if (task.status == "In progress") {
-                                            TextButton(onClick = {
-                                                scope.launch {
-                                                    withContext(Dispatchers.IO) { agentStore.updateAgentTaskStatus(task.id, "Blocked") }
-                                                    agentTasks = withContext(Dispatchers.IO) { agentStore.agentTasks() }
-                                                }
-                                            }) { Text("Blocked") }
-                                            TextButton(onClick = {
-                                                scope.launch {
-                                                    withContext(Dispatchers.IO) { agentStore.updateAgentTaskStatus(task.id, "Failed") }
-                                                    agentTasks = withContext(Dispatchers.IO) { agentStore.agentTasks() }
-                                                }
-                                            }) { Text("Failed") }
-                                        }
-                                        if (task.status in setOf("Draft", "Approved", "In progress", "Blocked", "Failed")) {
+                                        if (task.status !in setOf("Completed", "Cancelled")) {
                                             TextButton(onClick = {
                                                 scope.launch {
                                                     withContext(Dispatchers.IO) { agentStore.updateAgentTaskStatus(task.id, "Cancelled") }
@@ -1760,6 +1779,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                                 }
                                             }) { Text("Cancel") }
                                         }
+                                    }
                                     }
                                 }
                             }

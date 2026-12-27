@@ -1780,7 +1780,6 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                             }) { Text("Cancel") }
                                         }
                                     }
-                                    }
                                 }
                             }
                         }

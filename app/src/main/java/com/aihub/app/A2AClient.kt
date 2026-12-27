@@ -1,6 +1,7 @@
 package com.aihub.app
 
 import okhttp3.OkHttpClient
+import okhttp3.Dns
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.MediaType.Companion.toMediaType
@@ -34,6 +35,15 @@ object A2AClient {
     private const val MAX_RESPONSE_BYTES = 1_048_576L
 
     private val http = OkHttpClient.Builder()
+        .dns { hostname ->
+            val addresses = Dns.SYSTEM.lookup(hostname)
+            val normalized = hostname.removePrefix("[").removeSuffix("]").lowercase()
+            val explicitLoopback = normalized == "localhost" || normalized == "127.0.0.1" || normalized == "::1"
+            require(explicitLoopback || addresses.none(::isNonPublicAddress)) {
+                "A2A host resolves to a private or reserved network address."
+            }
+            addresses
+        }
         .followRedirects(false)
         .followSslRedirects(false)
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -87,6 +97,22 @@ object A2AClient {
             val address = InetAddress.getByAddress(bytes)
             return address.isAnyLocalAddress || address.isLoopbackAddress ||
                 address.isLinkLocalAddress || address.isSiteLocalAddress || address.isMulticastAddress
+        }
+        return false
+    }
+
+    private fun isNonPublicAddress(address: InetAddress): Boolean {
+        if (address.isAnyLocalAddress || address.isLoopbackAddress ||
+            address.isLinkLocalAddress || address.isSiteLocalAddress || address.isMulticastAddress
+        ) return true
+        val bytes = address.address
+        if (bytes.size == 4) return isNonPublicIpv4(bytes.map { it.toInt() and 0xff })
+        if (bytes.size == 16) {
+            val first = bytes[0].toInt() and 0xff
+            if (first == 0xfc || first == 0xfd) return true
+            if (bytes.take(10).all { it == 0.toByte() } &&
+                bytes[10] == 0xff.toByte() && bytes[11] == 0xff.toByte()
+            ) return isNonPublicIpv4(bytes.takeLast(4).map { it.toInt() and 0xff })
         }
         return false
     }

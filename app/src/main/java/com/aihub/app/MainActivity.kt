@@ -588,7 +588,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text("Read delegated DPM scopes") }
                             Text(dhizukuScopesStatus, style = MaterialTheme.typography.bodySmall)
-                            IntegrationStatusCard("Termux", snapshot.termuxInstalled, snapshot.termuxInstalled,
+                            IntegrationStatusCard("Termux", snapshot.termuxInstalled, false,
                                 if (snapshot.termuxInstalled) "Installed. On-demand read-only connection check is available; Termux does not need a permanent background service." else "Not detected.")
                             Text("Termux diagnostic: runs only the fixed, read-only `id` command in a visible Termux session. No arbitrary command input is accepted.", style = MaterialTheme.typography.bodySmall)
                             Button(
@@ -599,7 +599,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text("Run safe Termux connection check") }
                             Text(termuxCommandStatus, style = MaterialTheme.typography.bodySmall)
-                            IntegrationStatusCard("AndroidHarness", snapshot.androidHarnessInstalled, snapshot.androidHarnessInstalled,
+                            IntegrationStatusCard("AndroidHarness", snapshot.androidHarnessInstalled, false,
                                 if (snapshot.androidHarnessInstalled) "Installed. AI Hub can open Harness; its existing service remains separately managed." else "Not detected.")
                             IntegrationStatusCard("Device Policy Manager", snapshot.deviceOwnerPackage != null || snapshot.thisAppIsDeviceOwner,
                                 snapshot.deviceOwnerPackage != null || snapshot.thisAppIsDeviceOwner,

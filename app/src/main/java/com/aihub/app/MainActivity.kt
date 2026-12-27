@@ -1785,7 +1785,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                             }
                                         }
                                         if (task.status !in setOf("Completed", "Cancelled")) {
-                                            TextButton(onClick = {
+                                            TextButton(enabled = task.id !in runningTaskIds, onClick = {
                                                 scope.launch {
                                                     withContext(Dispatchers.IO) { agentStore.updateAgentTaskStatus(task.id, "Cancelled") }
                                                     agentTasks = withContext(Dispatchers.IO) { agentStore.agentTasks() }

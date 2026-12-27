@@ -66,7 +66,7 @@ object A2AClient {
             host.endsWith(".home.arpa")
         ) return true
 
-        if (host.matches(Regex("""\\d{1,3}(\\.\\d{1,3}){3}"""))) {
+        if (host.matches(Regex("""[0-9]{1,3}([.][0-9]{1,3}){3}"""))) {
             val octets = host.split(".").map { it.toIntOrNull() ?: return true }
             if (octets.any { it !in 0..255 }) return true
             return isNonPublicIpv4(octets)

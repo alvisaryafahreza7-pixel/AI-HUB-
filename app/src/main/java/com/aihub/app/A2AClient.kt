@@ -60,10 +60,11 @@ object A2AClient {
             val scheme = uri.scheme?.lowercase()
             val host = uri.host?.lowercase()
             val localHost = host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "[::1]"
+            val allowedSchemeAndHost =
+                (scheme == "https" && !isNonPublicHost(host.orEmpty())) ||
+                    (scheme == "http" && localHost)
             if (!uri.isAbsolute || host.isNullOrBlank() || uri.userInfo != null ||
-                uri.rawQuery != null || uri.rawFragment != null ||
-                (scheme != "https" && !(scheme == "http" && localHost)) ||
-                (!localHost && isNonPublicHost(host))
+                uri.rawQuery != null || uri.rawFragment != null || !allowedSchemeAndHost
             ) null else value
         } catch (_: Exception) { null }
     }

@@ -1,12 +1,14 @@
 package com.aihub.app
 
 import okhttp3.OkHttpClient
+import okhttp3.Dns
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.MediaType.Companion.toMediaType
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
+import java.net.InetAddress
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -33,6 +35,17 @@ object A2AClient {
     private const val MAX_RESPONSE_BYTES = 1_048_576L
 
     private val http = OkHttpClient.Builder()
+        .dns(object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> {
+                val addresses = Dns.SYSTEM.lookup(hostname)
+                val normalized = hostname.removePrefix("[").removeSuffix("]").lowercase()
+                val explicitLoopback = normalized == "localhost" || normalized == "127.0.0.1" || normalized == "::1"
+                require(explicitLoopback || addresses.none(::isNonPublicAddress)) {
+                    "A2A host resolves to a private or reserved network address."
+                }
+                return addresses
+            }
+        })
         .followRedirects(false)
         .followSslRedirects(false)
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -49,11 +62,75 @@ object A2AClient {
             val scheme = uri.scheme?.lowercase()
             val host = uri.host?.lowercase()
             val localHost = host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "[::1]"
+            val allowedSchemeAndHost =
+                (scheme == "https" && !isNonPublicHost(host.orEmpty())) ||
+                    (scheme == "http" && localHost)
             if (!uri.isAbsolute || host.isNullOrBlank() || uri.userInfo != null ||
-                uri.rawQuery != null || uri.rawFragment != null ||
-                (scheme != "https" && !(scheme == "http" && localHost))
+                uri.rawQuery != null || uri.rawFragment != null || !allowedSchemeAndHost
             ) null else value
         } catch (_: Exception) { null }
+    }
+
+    /** Reject literal private/reserved IPs and local-only DNS suffixes for remote A2A endpoints. */
+    private fun isNonPublicHost(rawHost: String): Boolean {
+        val host = rawHost.removePrefix("[").removeSuffix("]").lowercase()
+        if (host == "localhost" || host.endsWith(".localhost") ||
+            host.endsWith(".local") || host.endsWith(".internal") ||
+            host.endsWith(".home.arpa")
+        ) return true
+
+        if (host.matches(Regex("""[0-9]{1,3}([.][0-9]{1,3}){3}"""))) {
+            val octets = host.split(".").map { it.toIntOrNull() ?: return true }
+            if (octets.any { it !in 0..255 }) return true
+            return isNonPublicIpv4(octets)
+        }
+        // Reject ambiguous numeric IPv4 spellings (for example 127.1 or integer-form IPs).
+        if (host.matches(Regex("""[0-9.]+""")) || host.matches(Regex("""0x[0-9a-f]+"""))) return true
+
+        if (host.contains(":")) {
+            val bytes = InetAddress.getByName(host).address
+            if (bytes.size == 4) return isNonPublicIpv4(bytes.map { it.toInt() and 0xff })
+            if (bytes.size == 16) {
+                val first = bytes[0].toInt() and 0xff
+                if (first == 0xfc || first == 0xfd) return true // IPv6 unique-local
+                if (bytes.take(10).all { it == 0.toByte() } &&
+                    bytes[10] == 0xff.toByte() && bytes[11] == 0xff.toByte()
+                ) return isNonPublicIpv4(bytes.takeLast(4).map { it.toInt() and 0xff })
+            }
+            val address = InetAddress.getByAddress(bytes)
+            return address.isAnyLocalAddress || address.isLoopbackAddress ||
+                address.isLinkLocalAddress || address.isSiteLocalAddress || address.isMulticastAddress
+        }
+        return false
+    }
+
+    private fun isNonPublicAddress(address: InetAddress): Boolean {
+        if (address.isAnyLocalAddress || address.isLoopbackAddress ||
+            address.isLinkLocalAddress || address.isSiteLocalAddress || address.isMulticastAddress
+        ) return true
+        val bytes = address.address
+        if (bytes.size == 4) return isNonPublicIpv4(bytes.map { it.toInt() and 0xff })
+        if (bytes.size == 16) {
+            val first = bytes[0].toInt() and 0xff
+            if (first == 0xfc || first == 0xfd) return true
+            if (bytes.take(10).all { it == 0.toByte() } &&
+                bytes[10] == 0xff.toByte() && bytes[11] == 0xff.toByte()
+            ) return isNonPublicIpv4(bytes.takeLast(4).map { it.toInt() and 0xff })
+        }
+        return false
+    }
+
+    private fun isNonPublicIpv4(o: List<Int>): Boolean {
+        val a = o[0]
+        val b = o[1]
+        val c = o[2]
+        return a == 0 || a == 10 || a == 127 || a >= 224 ||
+            (a == 169 && b == 254) ||
+            (a == 172 && b in 16..31) ||
+            (a == 192 && (b == 168 || (b == 0 && c == 0) || (b == 0 && c == 2))) ||
+            (a == 100 && b in 64..127) ||
+            (a == 198 && (b in 18..19 || (b == 51 && c == 100))) ||
+            (a == 203 && b == 0 && c == 113)
     }
 
     fun parseAgentCard(json: JSONObject): A2AAgentCard {

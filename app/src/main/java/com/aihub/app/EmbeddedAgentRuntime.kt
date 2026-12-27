@@ -14,7 +14,7 @@ object EmbeddedAgentRuntime {
         else -> null
     }
 
-    fun buildRequest(history: List<ChatMessage>, optimizedPrompt: String): List<ChatMessage> {
+    fun buildRequest(\n        history: List<ChatMessage>,\n        optimizedPrompt: String,\n        approvedReadOnlyToolNames: List<String> = emptyList()\n    ): List<ChatMessage> {
         require(validatePrompt(optimizedPrompt) == null) { validatePrompt(optimizedPrompt) ?: "Invalid prompt." }
         val boundedHistory = ContextBuilder.build(history, optimizedPrompt, CONTEXT_TOKEN_BUDGET)
         val roleContract = """

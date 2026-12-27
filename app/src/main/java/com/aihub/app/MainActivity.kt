@@ -1731,18 +1731,55 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     }
 }
 
-private fun testKilo(key: String): String = try {
-    val request = Request.Builder().url("https://ai-gateway.kilo.ai/api/v1/models")
+private fun testProvider(baseUrl: String, key: String): String = try {
+    val normalized = AiProviderRouter.normalizeBaseUrl(baseUrl)
+        ?: return "Invalid provider base URL. Use HTTPS, or HTTP only for localhost."
+    val request = Request.Builder().url(normalized + "/models")
         .header("Authorization", "Bearer " + key).get().build()
     httpClient.newCall(request).execute().use { response ->
         when(response.code) {
-            200 -> "Connected: Kilo models endpoint responded successfully."
+            200 -> "Connected: provider models endpoint responded successfully."
             401, 403 -> "Authentication rejected (HTTP " + response.code + "). Check the API key."
             429 -> "Rate limited (HTTP 429). Wait before retrying."
-            else -> "Kilo returned HTTP " + response.code + "."
+            else -> "Provider returned HTTP " + response.code + "."
         }
     }
 } catch (e: Exception) { "Connection failed: " + (e.message ?: "network error") }
+
+private fun streamChatWithFallback(
+    primary: AiProviderEndpoint,
+    fallback: AiProviderEndpoint?,
+    history: List<ChatMessage>,
+    maxOutputTokens: Int,
+    tools: List<McpTool> = emptyList()
+): Flow<StreamEvent> = channelFlow {
+    val candidates = AiProviderRouter.candidates(primary, fallback)
+    if (candidates.isEmpty()) {
+        send(StreamEvent(error = "No valid AI provider is configured. Check the base URL, API key, and model ID."))
+        return@channelFlow
+    }
+    candidates.forEachIndexed { index, provider ->
+        var failure: StreamEvent? = null
+        var receivedResponse = false
+        streamChat(provider.apiKey, provider.model, history, maxOutputTokens, tools, provider.baseUrl).collect { event ->
+            if (event.error != null) {
+                failure = event
+            } else {
+                if (event.delta != null || event.toolCalls?.isNotEmpty() == true || event.done) {
+                    receivedResponse = true
+                }
+                send(event)
+            }
+        }
+        val failed = failure
+        if (failed == null) return@channelFlow
+        if (receivedResponse || index == candidates.lastIndex) {
+            send(failed)
+            return@channelFlow
+        }
+        send(StreamEvent(status = provider.name + " failed before returning a response. Trying " + candidates[index + 1].name + "..."))
+    }
+}
 
 private fun estimateTokens(text: String): Int = (text.length + 3) / 4
 
@@ -1751,7 +1788,8 @@ private fun streamChat(
     model: String,
     history: List<ChatMessage>,
     maxOutputTokens: Int,
-    tools: List<McpTool> = emptyList()
+    tools: List<McpTool> = emptyList(),
+    baseUrl: String = AiProviderRouter.DEFAULT_BASE_URL
 ): Flow<StreamEvent> = channelFlow {
     val messageArray = JSONArray()
     history.forEach { item ->
@@ -1773,7 +1811,7 @@ private fun streamChat(
     }
     val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
     val request = Request.Builder()
-        .url("https://ai-gateway.kilo.ai/api/v1/chat/completions")
+        .url(baseUrl.trimEnd('/') + "/chat/completions")
         .header("Authorization", "Bearer " + key)
         .header("Content-Type", "application/json")
         .post(body).build()

@@ -1714,6 +1714,17 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                         val stepArray = execution.optJSONArray("steps") ?: JSONArray()
                                         Text("Last execution: " + execution.optString("status") + " • " + execution.optString("summary"), style = MaterialTheme.typography.bodySmall)
                                         Text(stepArray.length().toString() + " recorded steps • Started " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(execution.optLong("startedAt"))), style = MaterialTheme.typography.labelSmall)
+                                        for (stepIndex in 0 until stepArray.length()) {
+                                            val recordedStep = stepArray.optJSONObject(stepIndex) ?: continue
+                                            val recordedOutput = recordedStep.optString("output")
+                                            if (recordedOutput.isNotBlank()) {
+                                                Text(recordedOutput.take(2_000), style = MaterialTheme.typography.bodySmall)
+                                            }
+                                            val recordedError = recordedStep.optString("error")
+                                            if (recordedError.isNotBlank() && recordedError != "null") {
+                                                Text("Step issue: " + recordedError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                            }
+                                        }
                                     } else {
                                         Text("Execution history: No execution recorded.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                                     }

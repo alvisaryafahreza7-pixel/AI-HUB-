@@ -1664,7 +1664,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Agent Command Center", style = MaterialTheme.typography.titleLarge)
-                                Text("ChatGPT is the intended Main Commander at the top of the hierarchy. AI HUB Main Agent is the local execution coordinator beneath it. In-app ChatGPT control requires a separately configured secure connection; this chat is not automatically linked to the APK. Remote A2A execution is not enabled yet.")
+                                Text("The Commander plans and reviews work. AI HUB Main Agent coordinates local capabilities beneath it, and the first-party Embedded Agent can perform a specialist review. Compatible external agents can be discovered through A2A 1.0; sending them tasks always requires a separate explicit approval.")
                                 Text(agentRecords.size.toString() + " local profiles • Approval-first policy", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                 Button(onClick = { page = "Commander" }, modifier = Modifier.fillMaxWidth()) { Text("Create and review a task plan") }
                                 OutlinedButton(onClick = { page = "Chat" }, modifier = Modifier.fillMaxWidth()) { Text("Open Main Agent chat") }

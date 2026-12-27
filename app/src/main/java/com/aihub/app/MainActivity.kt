@@ -102,6 +102,8 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var memoryItems by remember { mutableStateOf(emptyList<MemoryItem>()) }
     var commanderGoal by remember { mutableStateOf(initialSharedText) }
     var commanderPlanText by remember { mutableStateOf("") }
+    var commanderBusy by remember { mutableStateOf(false) }
+    var commanderStatus by remember { mutableStateOf("Commander is ready when an AI provider is configured.") }
     var commanderPlans by remember { mutableStateOf(emptyList<CommanderPlan>()) }
     var agentRecords by remember { mutableStateOf(emptyList<AgentRecord>()) }
     var agentTasks by remember { mutableStateOf(emptyList<AgentTaskRecord>()) }
@@ -1367,13 +1369,59 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         if (initialSharedText.isNotBlank()) {
                             Text("Shared text imported for review. It is untrusted input: inspect and edit it before saving; importing does not approve or execute anything.", color = MaterialTheme.colorScheme.tertiary)
                         }
-                        Text("Main Commander: ChatGPT (external planning role). Local Commander: AI HUB Main Agent (task coordination). Create a brief, review the plan, and approve it. Approval records intent only; it does not execute device actions. A live ChatGPT-to-app connection is not configured yet.")
+                        Text("Commander is the top-level planning role powered by the configured AI provider. AI HUB Main Agent coordinates local execution beneath it. This uses the provider connection configured in AI HUB; it does not connect this APK to your private ChatGPT session. Plans are drafts until you review and approve them.")
                         OutlinedTextField(value = commanderGoal, onValueChange = { commanderGoal = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Task goal") }, minLines = 2, maxLines = 4)
                         Button(onClick = {
                             val goal = commanderGoal.trim()
                             if (goal.isBlank()) return@Button
-                            commanderPlanText = CommanderPlanner.draft(goal)
-                        }, enabled = commanderGoal.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Draft task plan") }
+                            if (apiKey.isBlank()) {
+                                commanderStatus = "Configure and save an AI provider key first."
+                                return@Button
+                            }
+                            if (model.isBlank()) {
+                                commanderStatus = "Enter a model ID in Providers first."
+                                return@Button
+                            }
+                            commanderBusy = true
+                            commanderPlanText = ""
+                            commanderStatus = "Commander is preparing a plan..."
+                            scope.launch {
+                                val response = StringBuilder()
+                                try {
+                                    val commanderRequest = listOf(
+                                        ChatMessage("system", CommanderRole.systemPrompt()),
+                                        ChatMessage("system", "Create a clear, prioritized, actionable plan. Identify prerequisites, risks, and which steps require user approval. Planning only: do not claim to execute any step or use unavailable tools."),
+                                        ChatMessage("user", goal)
+                                    )
+                                    streamChat(
+                                        apiKey, model.trim(), commanderRequest,
+                                        maxOutputTokens.toIntOrNull()?.coerceIn(256, 8192) ?: 1024,
+                                        emptyList()
+                                    ).collect { event ->
+                                        if (event.delta != null) {
+                                            response.append(event.delta)
+                                            commanderPlanText = response.toString()
+                                            commanderStatus = "Commander is drafting the plan..."
+                                        }
+                                        if (event.error != null) commanderStatus = event.error
+                                        if (event.status != null) commanderStatus = event.status
+                                    }
+                                    if (response.isNotBlank()) {
+                                        commanderPlanText = response.toString()
+                                        commanderStatus = "Plan generated. Review it before saving or approving."
+                                    } else if (commanderStatus.contains("drafting")) {
+                                        commanderStatus = "The provider returned no plan text."
+                                    }
+                                } catch (e: Exception) {
+                                    commanderStatus = "Commander planning failed: " + (e.message ?: "network error")
+                                } finally {
+                                    commanderBusy = false
+                                }
+                            }
+                        }, enabled = commanderGoal.isNotBlank() && !commanderBusy, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (commanderBusy) "Planning..." else "Generate Commander plan")
+                        }
+                        Text(commanderStatus, color = MaterialTheme.colorScheme.secondary)
                         if (commanderPlanText.isNotBlank()) {
                             Card(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -35,15 +35,17 @@ object A2AClient {
     private const val MAX_RESPONSE_BYTES = 1_048_576L
 
     private val http = OkHttpClient.Builder()
-        .dns { hostname ->
-            val addresses = Dns.SYSTEM.lookup(hostname)
-            val normalized = hostname.removePrefix("[").removeSuffix("]").lowercase()
-            val explicitLoopback = normalized == "localhost" || normalized == "127.0.0.1" || normalized == "::1"
-            require(explicitLoopback || addresses.none(::isNonPublicAddress)) {
-                "A2A host resolves to a private or reserved network address."
+        .dns(object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> {
+                val addresses = Dns.SYSTEM.lookup(hostname)
+                val normalized = hostname.removePrefix("[").removeSuffix("]").lowercase()
+                val explicitLoopback = normalized == "localhost" || normalized == "127.0.0.1" || normalized == "::1"
+                require(explicitLoopback || addresses.none(::isNonPublicAddress)) {
+                    "A2A host resolves to a private or reserved network address."
+                }
+                return addresses
             }
-            addresses
-        }
+        })
         .followRedirects(false)
         .followSslRedirects(false)
         .connectTimeout(10, TimeUnit.SECONDS)

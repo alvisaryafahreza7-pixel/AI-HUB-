@@ -105,6 +105,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var messages by remember { mutableStateOf(emptyList<ChatMessage>()) }
     var historyLoaded by remember { mutableStateOf(false) }
     var chatStatus by remember { mutableStateOf("Ready") }
+    var chatSettingsExpanded by remember { mutableStateOf(false) }
     var streamingText by remember { mutableStateOf("") }
     var tokenStatus by remember { mutableStateOf("Full chat archive is stored on this device.") }
     var maxOutputTokens by remember { mutableStateOf("1024") }
@@ -974,10 +975,18 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                             }
                             TextButton(onClick = { page = "Overview" }) { Text("Close") }
                         }
-                        Text("Provider: Kilo AI Gateway", style = MaterialTheme.typography.labelMedium, color = hubColors.onSurfaceVariant)
-                        OutlinedTextField(value = model, onValueChange = { model = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Primary model ID") }, singleLine = true)
-                        Text("Use a model ID supported by your configured primary provider.")
-                        OutlinedTextField(value = maxOutputTokens, onValueChange = { value -> maxOutputTokens = value.filter { it.isDigit() }.take(5) }, modifier = Modifier.fillMaxWidth(), label = { Text("Max output tokens (256–8192)") }, singleLine = true)
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = { chatSettingsExpanded = !chatSettingsExpanded }) {
+                                Text(if (chatSettingsExpanded) "Hide chat settings" else "Chat settings  ⚙")
+                            }
+                        }
+                        if (chatSettingsExpanded) {
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("Provider: Kilo AI Gateway", style = MaterialTheme.typography.labelMedium, color = hubColors.onSurfaceVariant)
+                                OutlinedTextField(value = model, onValueChange = { model = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Primary model ID") }, singleLine = true)
+                                OutlinedTextField(value = maxOutputTokens, onValueChange = { value -> maxOutputTokens = value.filter { it.isDigit() }.take(5) }, modifier = Modifier.fillMaxWidth(), label = { Text("Max output tokens (256–8192)") }, singleLine = true)
+                            }
+                        }
                         Card(Modifier.fillMaxWidth().weight(1f), colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF0E1D29))) {
                             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 if (!historyLoaded) Text("Loading saved conversation...")

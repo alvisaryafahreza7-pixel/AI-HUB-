@@ -44,6 +44,24 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
+private fun Modifier.aiHubLiquidGlass(): Modifier = this
+    .then(androidx.compose.ui.Modifier
+        .clip(androidx.compose.foundation.shape.RoundedCornerShape(26.dp))
+        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(
+            androidx.compose.ui.graphics.Color(0xCC183A55),
+            androidx.compose.ui.graphics.Color(0xAA172743),
+            androidx.compose.ui.graphics.Color(0xBB30234F)
+        )))
+        .border(
+            1.dp,
+            androidx.compose.ui.graphics.Brush.linearGradient(listOf(
+                androidx.compose.ui.graphics.Color(0x887BEAFF),
+                androidx.compose.ui.graphics.Color(0x55FFFFFF),
+                androidx.compose.ui.graphics.Color(0x887F70FF)
+            )),
+            androidx.compose.foundation.shape.RoundedCornerShape(26.dp)
+        ))
+
 private fun aiHubTypography(): androidx.compose.material3.Typography {
     val base = androidx.compose.material3.Typography()
     val family = androidx.compose.ui.text.font.FontFamily.SansSerif
@@ -454,9 +472,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                     "Overview" -> {
                         Card(Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
                             colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF11223B))) {
-                            Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(
-                                androidx.compose.ui.graphics.Color(0xFF153A58), androidx.compose.ui.graphics.Color(0xFF172343),
-                                androidx.compose.ui.graphics.Color(0xFF251C49)))).padding(22.dp),
+                            Column(Modifier.fillMaxWidth().aiHubLiquidGlass().padding(22.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text("WELCOME BACK", style = MaterialTheme.typography.labelMedium, color = hubColors.primary,
                                     letterSpacing = 1.8.sp)
@@ -1019,7 +1035,11 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         Text(if (ttsReady) "Text-to-speech: ready" else "Text-to-speech: initializing or unavailable", style = MaterialTheme.typography.bodySmall)
                     }
                     "Chat" -> {
-                        Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color(0xFF102638)).padding(horizontal = 16.dp, vertical = 12.dp),
+                        Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(
+                            androidx.compose.ui.graphics.Color(0xFF123D55),
+                            androidx.compose.ui.graphics.Color(0xFF182B4A),
+                            androidx.compose.ui.graphics.Color(0xFF29234F)
+                        ))).padding(horizontal = 16.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Surface(shape = androidx.compose.foundation.shape.CircleShape, color = androidx.compose.ui.graphics.Color(0xFF164B61)) {
                                 Text("AI", Modifier.padding(12.dp), color = hubColors.primary, style = MaterialTheme.typography.titleMedium)
@@ -1878,8 +1898,17 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         Text("External Commander bridge: Not connected. This workspace does not claim that this ChatGPT session is embedded in the app.")
                     }
                     "Agents" -> {
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Card(
+                            Modifier.fillMaxWidth(),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
+                            colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF13243B))
+                        ) {
+                            Column(
+                                Modifier.fillMaxWidth().aiHubLiquidGlass().padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text("AGENT WORKSPACE", style = MaterialTheme.typography.labelSmall,
+                                    color = hubColors.primary, letterSpacing = 1.5.sp)
                                 Text("Agent Command Center", style = MaterialTheme.typography.titleLarge)
                                 Text("The Commander plans and reviews work. The Main Agent coordinates AI HUB capabilities, while the Embedded Agent handles specialist tasks. External A2A agents require separate approval before receiving tasks.")
                                 Text(agentRecords.size.toString() + " local profiles • Approval-first policy", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)

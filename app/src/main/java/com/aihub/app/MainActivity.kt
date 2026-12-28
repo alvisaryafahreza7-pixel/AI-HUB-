@@ -436,9 +436,21 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         }
                         if (toolDestinations.isEmpty()) Text("No matching tools. Try MCP, Cloud, Browser, Voice, or Android.")
                         toolDestinations.forEach { (destination, label) ->
-                            OutlinedButton(onClick = { page = destination }, modifier = Modifier.fillMaxWidth()) {
-                                Text(label)
-                            }
+                            OutlinedButton(
+                                onClick = { page = destination },
+                                modifier = Modifier.fillMaxWidth().border(
+                                    1.dp,
+                                    androidx.compose.ui.graphics.Brush.linearGradient(listOf(
+                                        androidx.compose.ui.graphics.Color(0xFF35D9F5),
+                                        androidx.compose.ui.graphics.Color(0xFF8878FF)
+                                    )),
+                                    androidx.compose.foundation.shape.CircleShape
+                                ),
+                                shape = androidx.compose.foundation.shape.CircleShape,
+                                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                    containerColor = androidx.compose.ui.graphics.Color(0x66182D49)
+                                )
+                            ) { Text(label, color = hubColors.primary) }
                         }
                     }
                     "More" -> {
@@ -464,9 +476,21 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         }
                         if (moreDestinations.isEmpty()) Text("No matching features. Try Providers, Commander, Memory, Skills, or Automation.")
                         moreDestinations.forEach { (destination, label) ->
-                            OutlinedButton(onClick = { page = destination }, modifier = Modifier.fillMaxWidth()) {
-                                Text(label)
-                            }
+                            OutlinedButton(
+                                onClick = { page = destination },
+                                modifier = Modifier.fillMaxWidth().border(
+                                    1.dp,
+                                    androidx.compose.ui.graphics.Brush.linearGradient(listOf(
+                                        androidx.compose.ui.graphics.Color(0xFF35D9F5),
+                                        androidx.compose.ui.graphics.Color(0xFF8878FF)
+                                    )),
+                                    androidx.compose.foundation.shape.CircleShape
+                                ),
+                                shape = androidx.compose.foundation.shape.CircleShape,
+                                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                    containerColor = androidx.compose.ui.graphics.Color(0x66182D49)
+                                )
+                            ) { Text(label, color = hubColors.primary) }
                         }
                     }
                     "Overview" -> {
@@ -1912,9 +1936,9 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 Text("Agent Command Center", style = MaterialTheme.typography.titleLarge)
                                 Text("The Commander plans and reviews work. The Main Agent coordinates AI HUB capabilities, while the Embedded Agent handles specialist tasks. External A2A agents require separate approval before receiving tasks.")
                                 Text(agentRecords.size.toString() + " local profiles • Approval-first policy", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                                Button(onClick = { page = "Commander" }, modifier = Modifier.fillMaxWidth()) { Text("Create and review a task plan") }
-                                OutlinedButton(onClick = { page = "Chat" }, modifier = Modifier.fillMaxWidth()) { Text("Open Main Agent chat") }
-                                Button(onClick = { page = "Embedded Agent" }, modifier = Modifier.fillMaxWidth()) { Text("Open Embedded Agent") }
+                                Button(onClick = { page = "Commander" }, modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.CircleShape) { Text("Create and review a task plan") }
+                                OutlinedButton(onClick = { page = "Chat" }, modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.CircleShape) { Text("Open Main Agent chat") }
+                                Button(onClick = { page = "Embedded Agent" }, modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.CircleShape) { Text("Open Embedded Agent") }
                             }
                         }
                         Text("Local task board", style = MaterialTheme.typography.titleMedium)

@@ -139,11 +139,11 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var fallbackModel by remember(context) { mutableStateOf(settings.getString("ai_fallback_model", "kilo-auto/efficient") ?: "kilo-auto/efficient") }
     var status by remember { mutableStateOf("Not tested") }
     var busy by remember { mutableStateOf(false) }
-    var page by remember { mutableStateOf(if (initialSharedText.isNotBlank()) "Commander" else "Overview") }
+    var page by remember { mutableStateOf("Chat") }
     var permissionRefresh by remember { mutableStateOf(0) }
     var hubSearchQuery by remember { mutableStateOf("") }
     var model by remember(context) { mutableStateOf(settings.getString("ai_primary_model", "kilo-auto/efficient") ?: "kilo-auto/efficient") }
-    var prompt by remember { mutableStateOf("") }
+    var prompt by remember { mutableStateOf(initialSharedText) }
     var attachmentStatus by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(emptyList<ChatMessage>()) }
     var historyLoaded by remember { mutableStateOf(false) }
@@ -366,15 +366,13 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
         Scaffold(
             containerColor = hubColors.background,
             bottomBar = {
-                if (page != "Chat") NavigationBar(containerColor = androidx.compose.ui.graphics.Color(0xFF0D1629), contentColor = hubColors.onSurface) {
-                    listOf("Overview", "Chat", "Agents", "Tools", "More").forEach { item ->
-                        val selected = if (item == "Tools") page in listOf("Tools", "Browser", "Voice", "MCP", "A2A", "Integrations", "Cloud")
-                            else if (item == "More") page in listOf("More", "Providers", "Commander", "Memory", "Skills", "Automation")
-                            else page == item
+                NavigationBar(containerColor = androidx.compose.ui.graphics.Color(0xFF0D1629), contentColor = hubColors.onSurface) {
+                    listOf("Chat", "Integrations").forEach { item ->
+                        val selected = if (item == "Chat") page in listOf("Chat", "Providers") else page == "Integrations"
                         NavigationBarItem(
                             selected = selected, onClick = { page = item },
-                            icon = { Text(when(item) { "Overview" -> "⌂"; "Chat" -> "✧"; "Agents" -> "◎"; "Tools" -> "⌘"; else -> "•••" }, style = MaterialTheme.typography.titleLarge) },
-                            label = { Text(when(item) { "Overview" -> "Home"; else -> item }, style = MaterialTheme.typography.labelSmall) },
+                            icon = { Text(if (item == "Chat") "✧" else "⌘", style = MaterialTheme.typography.titleLarge) },
+                            label = { Text(if (item == "Chat") "Chat" else "Device", style = MaterialTheme.typography.labelSmall) },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = hubColors.primary, selectedTextColor = hubColors.primary,
                                 indicatorColor = androidx.compose.ui.graphics.Color(0xFF17334B),
@@ -666,32 +664,8 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         Text("Available now: Android intents for opening web pages and sharing text. Shizuku, device-owner controls, file access, and cross-app automation still require separate adapters, permissions, and device testing.")
                     }
                     "Integrations" -> {
-                        Text("Android system integrations", style = MaterialTheme.typography.titleMedium)
-                        Text("Connection and permission status only. Privileged actions remain unavailable until separately reviewed and explicitly approved.")
-                        val roleManager = if (android.os.Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
-                        val assistantRoleAvailable = roleManager?.isRoleAvailable(RoleManager.ROLE_ASSISTANT) == true
-                        val assistantRoleHeld = roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true
-                        Text("Default Digital Assistant", style = MaterialTheme.typography.titleSmall)
-                        Text(if (assistantRoleHeld) "AI HUB currently holds the Android assistant role." else "Android controls the default assistant selection. Requesting the role opens the system confirmation screen.")
-                        Button(
-                            onClick = {
-                                try {
-                                    val manager = context.getSystemService(RoleManager::class.java)
-                                    if (manager == null || !manager.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
-                                        assistantRoleStatus = "The assistant role is not available on this Android device."
-                                    } else if (manager.isRoleHeld(RoleManager.ROLE_ASSISTANT)) {
-                                        assistantRoleStatus = "AI HUB is already the default digital assistant."
-                                    } else {
-                                        assistantRoleLauncher.launch(manager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT))
-                                    }
-                                } catch (e: Exception) {
-                                    assistantRoleStatus = "Could not request assistant role: " + (e.message ?: "unknown error")
-                                }
-                            },
-                            enabled = assistantRoleAvailable && !assistantRoleHeld,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (assistantRoleHeld) "Default assistant enabled" else "Set AI HUB as default assistant") }
-                        Text(assistantRoleStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        Text("Device integrations", style = MaterialTheme.typography.titleMedium)
+                        Text("Only Shizuku, Dhizuku, and Termux are included. Each diagnostic is user-triggered and read-only.")
                         Button(onClick = {
                             integrationStatus = "Checking installed services..."
                             scope.launch {
@@ -706,7 +680,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         Text(integrationStatus, color = MaterialTheme.colorScheme.secondary)
                         val snapshot = integrationSnapshot
                         if (snapshot == null) {
-                            Text("Tap Refresh to inspect Shizuku, Dhizuku, Termux, AndroidHarness and Device Owner status.")
+                            Text("Tap Refresh to inspect Shizuku, Dhizuku, and Termux connection status.")
                         } else {
                             IntegrationStatusCard("Shizuku", snapshot.shizukuInstalled, snapshot.shizukuBinderAlive,
                                 if (snapshot.shizukuBinderAlive) "Binder available • UID ${snapshot.shizukuUid ?: "unknown"} • App permission ${if (snapshot.shizukuPermissionGranted) "granted" else "not granted"}" else "Installed: ${snapshot.shizukuInstalled}. Start its service to connect.")
@@ -797,24 +771,6 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text("Run safe Termux connection check") }
                             Text(termuxCommandStatus, style = MaterialTheme.typography.bodySmall)
-                            IntegrationStatusCard("AndroidHarness", snapshot.androidHarnessInstalled, false,
-                                if (snapshot.androidHarnessInstalled) "Installed. AI Hub can open Harness; its existing service remains separately managed." else "Not detected.")
-                            IntegrationStatusCard("Device Policy Manager", snapshot.deviceOwnerPackage != null || snapshot.thisAppIsDeviceOwner,
-                                snapshot.deviceOwnerPackage != null || snapshot.thisAppIsDeviceOwner,
-                                when {
-                                    snapshot.thisAppIsDeviceOwner -> "AI HUB itself is Device Owner."
-                                    snapshot.deviceOwnerPackage != null -> "Active owner: ${snapshot.deviceOwnerPackage}"
-                                    else -> "No Device Owner detected for the current user."
-                                })
-                            Text("Android API: ${snapshot.sdkInt}", style = MaterialTheme.typography.bodySmall)
-                            HorizontalDivider()
-                            Text("Open companion apps", style = MaterialTheme.typography.titleSmall)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { SystemIntegrationBridge.openPackage(context, "moe.shizuku.privileged.api") }) { Text("Shizuku") }
-                                OutlinedButton(onClick = { SystemIntegrationBridge.openPackage(context, "com.rosan.dhizuku") }) { Text("Dhizuku") }
-                                OutlinedButton(onClick = { SystemIntegrationBridge.openPackage(context, "com.termux") }) { Text("Termux") }
-                                OutlinedButton(onClick = { SystemIntegrationBridge.openPackage(context, "com.androidharness.app") }, enabled = snapshot.androidHarnessInstalled) { Text("AndroidHarness") }
-                            }
                         }
                         Text("Main Agent device policy: fixed read-only diagnostics require an explicit user tap. DPM mutations remain blocked until an action-specific confirmation flow and delegated-scope checks are implemented.")
                     }
@@ -1094,7 +1050,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 Text("AI HUB Assistant", style = MaterialTheme.typography.titleMedium, color = hubColors.onSurface)
                                 Text(if (busy) "typing…" else "Private conversation • saved on device", style = MaterialTheme.typography.labelSmall, color = hubColors.primary)
                             }
-                            TextButton(onClick = { page = "Overview" }) { Text("Close") }
+                            TextButton(onClick = { page = "Integrations" }) { Text("Device") }
                         }
                         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
                             TextButton(onClick = { chatSettingsExpanded = !chatSettingsExpanded }) {
@@ -1106,6 +1062,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 Text("Provider: Kilo AI Gateway", style = MaterialTheme.typography.labelMedium, color = hubColors.onSurfaceVariant)
                                 OutlinedTextField(value = model, onValueChange = { model = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Primary model ID") }, singleLine = true)
                                 OutlinedTextField(value = maxOutputTokens, onValueChange = { value -> maxOutputTokens = value.filter { it.isDigit() }.take(5) }, modifier = Modifier.fillMaxWidth(), label = { Text("Max output tokens (256–8192)") }, singleLine = true)
+                                TextButton(onClick = { page = "Providers" }) { Text("Configure API provider and key") }
                             }
                         }
                         Card(Modifier.fillMaxWidth().weight(1f), colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF0E1D29))) {
@@ -1547,6 +1504,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         Text(embeddedAgentStatus, color = MaterialTheme.colorScheme.secondary)
                     }
                     "Providers" -> {
+                        TextButton(onClick = { page = "Chat" }) { Text("← Back to chat") }
                         Text("Primary AI provider", style = MaterialTheme.typography.titleMedium)
                         Text("OpenAI-compatible endpoint. Kilo is preconfigured; you can use another HTTPS-compatible gateway.")
                         OutlinedTextField(value = model, onValueChange = { model = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Primary model ID") }, singleLine = true)

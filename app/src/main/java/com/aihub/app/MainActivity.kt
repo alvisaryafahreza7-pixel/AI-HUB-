@@ -1027,12 +1027,23 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                         androidx.compose.ui.graphics.Color(0xFF0B1B29),
                                         androidx.compose.ui.graphics.Color(0xFF102333)
                                     )))
-                                    .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 12.dp, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                if (!historyLoaded) Text("Loading saved conversation...")
-                                else if (messages.isEmpty()) Text("Your conversation will appear here.")
-                                Text("Full history is saved locally. Only relevant context is sent to the model.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                Text("TODAY", modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    color = androidx.compose.ui.graphics.Color(0xFF8DA6B2), style = MaterialTheme.typography.labelSmall)
+                                if (!historyLoaded) Text("Loading saved conversation...", color = hubColors.onSurface)
+                                else if (messages.isEmpty()) {
+                                    Surface(
+                                        modifier = Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally),
+                                        color = androidx.compose.ui.graphics.Color(0xFF1B3442),
+                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+                                    ) {
+                                        Text("Your AI HUB conversation starts here.", Modifier.padding(12.dp),
+                                            color = androidx.compose.ui.graphics.Color(0xFFD6E5EA), style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
                                 messages.forEach { message ->
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.role == "user") Arrangement.End else Arrangement.Start) {
                                         Surface(
@@ -1064,7 +1075,8 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 }
                             }
                         }
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.Bottom) {
+                        Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color(0xFF102638)).padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.Bottom) {
                             OutlinedButton(
                                 onClick = { textAttachmentLauncher.launch("text/*") },
                                 enabled = !busy,

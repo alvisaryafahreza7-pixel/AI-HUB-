@@ -10,7 +10,9 @@ data class AgentPlanStep(
     val title: String,
     val kind: AgentStepKind,
     val requiresApproval: Boolean = false,
-    val maxAttempts: Int = 1
+    val maxAttempts: Int = 1,
+    val toolName: String? = null,
+    val argumentsJson: String = "{}"
 )
 data class AgentStepResult(
     val stepId: String,

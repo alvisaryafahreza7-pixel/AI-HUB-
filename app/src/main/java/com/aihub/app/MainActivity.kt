@@ -1014,7 +1014,20 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 }
                             }
                         }
-                        OutlinedTextField(value = prompt, onValueChange = { prompt = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp), label = { Text("Message") }, placeholder = { Text("Type a message…") }, minLines = 1, maxLines = 4, shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.Bottom) {
+                            OutlinedButton(
+                                onClick = {
+                                    val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak your message")
+                                    }
+                                    try { speechLauncher.launch(speechIntent) } catch (_: Exception) { chatStatus = "Speech recognition is unavailable on this device." }
+                                },
+                                enabled = !busy,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp)
+                            ) { Text("🎙") }
+                            OutlinedTextField(value = prompt, onValueChange = { prompt = it }, modifier = Modifier.weight(1f), label = { Text("Message") }, placeholder = { Text("Type a message…") }, minLines = 1, maxLines = 4, shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+                        }
                         Button(onClick = {
                             val rawQuestion = prompt.trim()
                             if (rawQuestion.startsWith("/")) {

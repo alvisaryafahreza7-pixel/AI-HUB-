@@ -102,6 +102,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var hubSearchQuery by remember { mutableStateOf("") }
     var model by remember(context) { mutableStateOf(settings.getString("ai_primary_model", "kilo-auto/efficient") ?: "kilo-auto/efficient") }
     var prompt by remember { mutableStateOf("") }
+    var attachmentStatus by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(emptyList<ChatMessage>()) }
     var historyLoaded by remember { mutableStateOf(false) }
     var chatStatus by remember { mutableStateOf("Ready") }
@@ -186,6 +187,37 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var voiceTranscript by remember { mutableStateOf("") }
     var voiceStatus by remember { mutableStateOf("Voice input uses the Android speech recognition service.") }
     var ttsReady by remember { mutableStateOf(false) }
+    val textAttachmentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                attachmentStatus = "Reading selected text file..."
+                val result = withContext(Dispatchers.IO) {
+                    try {
+                        val mime = context.contentResolver.getType(uri).orEmpty()
+                        require(mime.startsWith("text/")) { "Only plain-text documents are supported as chat attachments right now." }
+                        val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                            if (cursor.moveToFirst()) cursor.getString(0) else "text attachment"
+                        } ?: "text attachment"
+                        val content = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
+                            val buffer = CharArray(32000)
+                            val count = reader.read(buffer, 0, buffer.size)
+                            if (count > 0) String(buffer, 0, count) else ""
+                        } ?: error("Could not open the selected file.")
+                        require(content.isNotBlank()) { "The selected text file is empty." }
+                        "[Attached text file: $name]\n$content"
+                    } catch (e: Exception) {
+                        "ATTACHMENT_ERROR:" + (e.message ?: "Could not read file.")
+                    }
+                }
+                if (result.startsWith("ATTACHMENT_ERROR:")) {
+                    attachmentStatus = result.removePrefix("ATTACHMENT_ERROR:")
+                } else {
+                    prompt = listOf(prompt.trim(), result).filter { it.isNotBlank() }.joinToString("\n\n")
+                    attachmentStatus = "Text file added to the message (up to 32 KB). Review before sending."
+                }
+            }
+        }
+    }
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
         if (spoken.isNotBlank()) {
@@ -1034,6 +1066,11 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         }
                         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.Bottom) {
                             OutlinedButton(
+                                onClick = { textAttachmentLauncher.launch("text/*") },
+                                enabled = !busy,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp)
+                            ) { Text("＋") }
+                            OutlinedButton(
                                 onClick = {
                                     val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                                         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -1045,6 +1082,9 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp)
                             ) { Text("🎙") }
                             OutlinedTextField(value = prompt, onValueChange = { prompt = it }, modifier = Modifier.weight(1f), label = { Text("Message") }, placeholder = { Text("Type a message…") }, minLines = 1, maxLines = 4, shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+                        }
+                        if (attachmentStatus.isNotBlank()) {
+                            Text(attachmentStatus, Modifier.padding(horizontal = 14.dp), style = MaterialTheme.typography.labelSmall, color = hubColors.onSurfaceVariant)
                         }
                         Button(onClick = {
                             val rawQuestion = prompt.trim()

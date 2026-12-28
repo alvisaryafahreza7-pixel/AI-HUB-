@@ -13,6 +13,7 @@ import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
@@ -433,7 +434,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                             colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF11223B))) {
                             Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(
                                 androidx.compose.ui.graphics.Color(0xFF153A58), androidx.compose.ui.graphics.Color(0xFF172343),
-                                androidx.compose.ui.graphics.Color(0xFF251C49))).padding(22.dp),
+                                androidx.compose.ui.graphics.Color(0xFF251C49)))).padding(22.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text("WELCOME BACK", style = MaterialTheme.typography.labelMedium, color = hubColors.primary,
                                     letterSpacing = 1.8.sp)

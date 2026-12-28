@@ -988,7 +988,16 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                             }
                         }
                         Card(Modifier.fillMaxWidth().weight(1f), colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF0E1D29))) {
-                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(
+                                        androidx.compose.ui.graphics.Color(0xFF102333),
+                                        androidx.compose.ui.graphics.Color(0xFF0B1B29),
+                                        androidx.compose.ui.graphics.Color(0xFF102333)
+                                    )))
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
                                 if (!historyLoaded) Text("Loading saved conversation...")
                                 else if (messages.isEmpty()) Text("Your conversation will appear here.")
                                 Text("Full history is saved locally. Only relevant context is sent to the model.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)

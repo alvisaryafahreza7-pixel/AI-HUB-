@@ -289,7 +289,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
         Scaffold(
             containerColor = hubColors.background,
             bottomBar = {
-                NavigationBar(containerColor = androidx.compose.ui.graphics.Color(0xFF0D1629), contentColor = hubColors.onSurface) {
+                if (page != "Chat") NavigationBar(containerColor = androidx.compose.ui.graphics.Color(0xFF0D1629), contentColor = hubColors.onSurface) {
                     listOf("Overview", "Chat", "Agents", "Tools", "More").forEach { item ->
                         val selected = if (item == "Tools") page in listOf("Tools", "Browser", "Voice", "MCP", "A2A", "Integrations", "Cloud")
                             else if (item == "More") page in listOf("More", "Providers", "Commander", "Memory", "Skills", "Automation")
@@ -311,30 +311,34 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
         ) { padding ->
             Column(
                 Modifier.fillMaxSize().padding(padding)
-                    .background(androidx.compose.ui.graphics.Color(0xFF060B19))
-                    .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp),
+                    .background(if (page == "Chat") androidx.compose.ui.graphics.Color(0xFF0B1724) else androidx.compose.ui.graphics.Color(0xFF060B19))
+                    .then(if (page == "Chat") Modifier else Modifier.verticalScroll(rememberScrollState()))
+                    .padding(if (page == "Chat") 0.dp else 18.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ai_hub_logo),
-                        contentDescription = "AI HUB official logo",
-                        modifier = Modifier.size(48.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
-                    )
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text("AI HUB", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                            color = hubColors.onSurface)
-                        Text("YOUR DIGITAL COMMAND CENTER", style = MaterialTheme.typography.labelSmall,
-                            color = hubColors.primary, letterSpacing = 1.1.sp)
+                if (page != "Chat") {
+                    Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ai_hub_logo),
+                            contentDescription = "AI HUB official logo",
+                            modifier = Modifier.size(48.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                        )
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text("AI HUB", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                color = hubColors.onSurface)
+                            Text("YOUR DIGITAL COMMAND CENTER", style = MaterialTheme.typography.labelSmall,
+                                color = hubColors.primary, letterSpacing = 1.1.sp)
+                        }
+                        Surface(shape = androidx.compose.foundation.shape.CircleShape, color = androidx.compose.ui.graphics.Color(0xFF15364A)) {
+                            Text("● ONLINE", Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                style = MaterialTheme.typography.labelSmall, color = hubColors.primary)
+                        }
                     }
-                    Surface(shape = androidx.compose.foundation.shape.CircleShape, color = androidx.compose.ui.graphics.Color(0xFF15364A)) {
-                        Text("● ONLINE", Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                            style = MaterialTheme.typography.labelSmall, color = hubColors.primary)
-                    }
+                    Text(page, style = MaterialTheme.typography.headlineMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        color = hubColors.onSurface)
+    
                 }
-                Text(page, style = MaterialTheme.typography.headlineMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                    color = hubColors.onSurface)
                 when(page) {
                     "Tools" -> {
                         Text("Connect and use your Android and cloud capabilities.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -959,7 +963,18 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         Text(if (ttsReady) "Text-to-speech: ready" else "Text-to-speech: initializing or unavailable", style = MaterialTheme.typography.bodySmall)
                     }
                     "Chat" -> {
-                        Text("Provider: Kilo AI Gateway", style = MaterialTheme.typography.titleMedium)
+                        Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color(0xFF102638)).padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Surface(shape = androidx.compose.foundation.shape.CircleShape, color = androidx.compose.ui.graphics.Color(0xFF164B61)) {
+                                Text("AI", Modifier.padding(12.dp), color = hubColors.primary, style = MaterialTheme.typography.titleMedium)
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("AI HUB Assistant", style = MaterialTheme.typography.titleMedium, color = hubColors.onSurface)
+                                Text(if (busy) "typing…" else "Private conversation • saved on device", style = MaterialTheme.typography.labelSmall, color = hubColors.primary)
+                            }
+                            TextButton(onClick = { page = "Overview" }) { Text("Close") }
+                        }
+                        Text("Provider: Kilo AI Gateway", style = MaterialTheme.typography.labelMedium, color = hubColors.onSurfaceVariant)
                         OutlinedTextField(value = model, onValueChange = { model = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Primary model ID") }, singleLine = true)
                         Text("Use a model ID supported by your configured primary provider.")
                         OutlinedTextField(value = maxOutputTokens, onValueChange = { value -> maxOutputTokens = value.filter { it.isDigit() }.take(5) }, modifier = Modifier.fillMaxWidth(), label = { Text("Max output tokens (256–8192)") }, singleLine = true)
@@ -979,7 +994,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 }
                             }
                         }
-                        OutlinedTextField(value = prompt, onValueChange = { prompt = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Message") }, placeholder = { Text("Ask something...") }, minLines = 2, maxLines = 5)
+                        OutlinedTextField(value = prompt, onValueChange = { prompt = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp), label = { Text("Message") }, placeholder = { Text("Type a message…") }, minLines = 1, maxLines = 4, shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
                         Button(onClick = {
                             val rawQuestion = prompt.trim()
                             if (rawQuestion.startsWith("/")) {
@@ -1137,7 +1152,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 busy = false
                             }
                         }, enabled = !busy && prompt.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-                            Text(if (busy) "Streaming..." else "Send message")
+                            Text(if (busy) "Sending…" else "➤  Send")
                         }
                         Text(chatStatus, color = MaterialTheme.colorScheme.secondary)
                         Text(tokenStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)

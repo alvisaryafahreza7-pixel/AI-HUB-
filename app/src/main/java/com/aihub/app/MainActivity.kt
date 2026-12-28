@@ -402,7 +402,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text("AI HUB", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                                 color = hubColors.onSurface)
-                            Text("YOUR DIGITAL COMMAND CENTER", style = MaterialTheme.typography.labelSmall,
+                            Text("AI CHAT  •  DEVICE ACCESS", style = MaterialTheme.typography.labelSmall,
                                 color = hubColors.primary, letterSpacing = 1.1.sp)
                         }
                         Surface(shape = androidx.compose.foundation.shape.CircleShape, color = androidx.compose.ui.graphics.Color(0xFF15364A)) {
@@ -772,7 +772,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                             ) { Text("Run safe Termux connection check") }
                             Text(termuxCommandStatus, style = MaterialTheme.typography.bodySmall)
                         }
-                        Text("Main Agent device policy: fixed read-only diagnostics require an explicit user tap. DPM mutations remain blocked until an action-specific confirmation flow and delegated-scope checks are implemented.")
+                        Text("Safety policy: fixed read-only diagnostics require an explicit user tap. Device Policy Manager mutations remain blocked until an action-specific confirmation flow and delegated-scope checks are implemented.")
                     }
                     "Cloud" -> {
                         Text("External Cloud & Integration Hub", style = MaterialTheme.typography.titleMedium)

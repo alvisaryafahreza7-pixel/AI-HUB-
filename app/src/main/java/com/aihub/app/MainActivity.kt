@@ -13,6 +13,11 @@ import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -44,7 +49,7 @@ private val httpClient: OkHttpClient by lazy {
         .readTimeout(60, TimeUnit.SECONDS).writeTimeout(20, TimeUnit.SECONDS)
         .callTimeout(70, TimeUnit.SECONDS).build()
 }
-data class ChatMessage(val role: String, val content: String, val toolCallId: String? = null, val toolCallsJson: String? = null)
+data class ChatMessage(val role: String, val content: String, val toolCallId: String? = null, val toolCallsJson: String? = null, val createdAt: Long = System.currentTimeMillis())
 private data class StreamEvent(val delta: String? = null, val usage: String? = null, val error: String? = null, val status: String? = null, val toolCalls: List<OpenAiToolCall>? = null, val done: Boolean = false)
 
 class MainActivity : ComponentActivity() {
@@ -54,6 +59,21 @@ class MainActivity : ComponentActivity() {
             CommanderShareBridge.sanitizeSharedText(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString())
         } else ""
         setContent { HubScreen(SecretStore(this), McpServerStore(this), ChatHistoryStore(this), WorkspaceStore(this), AgentAutomationStore(this), sharedText) }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.StatusPill(label: String, value: String) {
+    Surface(
+        modifier = Modifier.weight(1f),
+        color = androidx.compose.ui.graphics.Color(0x332BD8F2),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color(0xFF8CA9C8))
+            Text(value, style = MaterialTheme.typography.bodySmall, color = androidx.compose.ui.graphics.Color(0xFFEAF6FF),
+                maxLines = 1)
+        }
     }
 }
 
@@ -83,9 +103,11 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var hubSearchQuery by remember { mutableStateOf("") }
     var model by remember(context) { mutableStateOf(settings.getString("ai_primary_model", "kilo-auto/efficient") ?: "kilo-auto/efficient") }
     var prompt by remember { mutableStateOf("") }
+    var attachmentStatus by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(emptyList<ChatMessage>()) }
     var historyLoaded by remember { mutableStateOf(false) }
     var chatStatus by remember { mutableStateOf("Ready") }
+    var chatSettingsExpanded by remember { mutableStateOf(false) }
     var streamingText by remember { mutableStateOf("") }
     var tokenStatus by remember { mutableStateOf("Full chat archive is stored on this device.") }
     var maxOutputTokens by remember { mutableStateOf("1024") }
@@ -166,6 +188,37 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var voiceTranscript by remember { mutableStateOf("") }
     var voiceStatus by remember { mutableStateOf("Voice input uses the Android speech recognition service.") }
     var ttsReady by remember { mutableStateOf(false) }
+    val textAttachmentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                attachmentStatus = "Reading selected text file..."
+                val result = withContext(Dispatchers.IO) {
+                    try {
+                        val mime = context.contentResolver.getType(uri).orEmpty()
+                        require(mime.startsWith("text/")) { "Only plain-text documents are supported as chat attachments right now." }
+                        val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                            if (cursor.moveToFirst()) cursor.getString(0) else "text attachment"
+                        } ?: "text attachment"
+                        val content = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
+                            val buffer = CharArray(32000)
+                            val count = reader.read(buffer, 0, buffer.size)
+                            if (count > 0) String(buffer, 0, count) else ""
+                        } ?: error("Could not open the selected file.")
+                        require(content.isNotBlank()) { "The selected text file is empty." }
+                        "[Attached text file: $name]\n$content"
+                    } catch (e: Exception) {
+                        "ATTACHMENT_ERROR:" + (e.message ?: "Could not read file.")
+                    }
+                }
+                if (result.startsWith("ATTACHMENT_ERROR:")) {
+                    attachmentStatus = result.removePrefix("ATTACHMENT_ERROR:")
+                } else {
+                    prompt = listOf(prompt.trim(), result).filter { it.isNotBlank() }.joinToString("\n\n")
+                    attachmentStatus = "Text file added to the message (up to 32 KB). Review before sending."
+                }
+            }
+        }
+    }
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
         if (spoken.isNotBlank()) {
@@ -256,27 +309,70 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
         }
     }
 
-    MaterialTheme(colorScheme = darkColorScheme()) {
-        Scaffold(bottomBar = {
-            NavigationBar {
-                listOf("Overview", "Chat", "Agents", "Tools", "More").forEach { item ->
-                    NavigationBarItem(
-                        selected = if (item == "Tools") page in listOf("Tools", "Browser", "Voice", "MCP", "A2A", "Integrations", "Cloud")
+    val hubColors = androidx.compose.material3.darkColorScheme(
+        primary = androidx.compose.ui.graphics.Color(0xFF35D9F5),
+        onPrimary = androidx.compose.ui.graphics.Color(0xFF00131D),
+        secondary = androidx.compose.ui.graphics.Color(0xFF9B8CFF),
+        background = androidx.compose.ui.graphics.Color(0xFF060B19),
+        surface = androidx.compose.ui.graphics.Color(0xFF101A30),
+        surfaceVariant = androidx.compose.ui.graphics.Color(0xFF182642),
+        onSurface = androidx.compose.ui.graphics.Color(0xFFEAF3FF),
+        onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFFAABBD3)
+    )
+    MaterialTheme(colorScheme = hubColors) {
+        Scaffold(
+            containerColor = hubColors.background,
+            bottomBar = {
+                if (page != "Chat") NavigationBar(containerColor = androidx.compose.ui.graphics.Color(0xFF0D1629), contentColor = hubColors.onSurface) {
+                    listOf("Overview", "Chat", "Agents", "Tools", "More").forEach { item ->
+                        val selected = if (item == "Tools") page in listOf("Tools", "Browser", "Voice", "MCP", "A2A", "Integrations", "Cloud")
                             else if (item == "More") page in listOf("More", "Providers", "Commander", "Memory", "Skills", "Automation")
-                            else page == item,
-                        onClick = { page = item },
-                        icon = { Text(when(item) { "Overview" -> "⌂"; "Chat" -> "◉"; "Agents" -> "◈"; "Tools" -> "⌘"; else -> "•••" }) },
-                        label = { Text(when(item) { "Overview" -> "Home"; else -> item }) }
-                    )
+                            else page == item
+                        NavigationBarItem(
+                            selected = selected, onClick = { page = item },
+                            icon = { Text(when(item) { "Overview" -> "⌂"; "Chat" -> "✧"; "Agents" -> "◎"; "Tools" -> "⌘"; else -> "•••" }, style = MaterialTheme.typography.titleLarge) },
+                            label = { Text(when(item) { "Overview" -> "Home"; else -> item }, style = MaterialTheme.typography.labelSmall) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = hubColors.primary, selectedTextColor = hubColors.primary,
+                                indicatorColor = androidx.compose.ui.graphics.Color(0xFF17334B),
+                                unselectedIconColor = androidx.compose.ui.graphics.Color(0xFF8294B2),
+                                unselectedTextColor = androidx.compose.ui.graphics.Color(0xFF8294B2)
+                            )
+                        )
+                    }
                 }
             }
-        }) { padding ->
+        ) { padding ->
             Column(
-                Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                Modifier.fillMaxSize().padding(padding)
+                    .background(if (page == "Chat") androidx.compose.ui.graphics.Color(0xFF0B1724) else androidx.compose.ui.graphics.Color(0xFF060B19))
+                    .then(if (page == "Chat") Modifier else Modifier.verticalScroll(rememberScrollState()))
+                    .padding(if (page == "Chat") 0.dp else 18.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                Text("AI HUB", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                Text(page, style = MaterialTheme.typography.headlineLarge)
+                if (page != "Chat") {
+                    Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ai_hub_logo),
+                            contentDescription = "AI HUB official logo",
+                            modifier = Modifier.size(48.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                        )
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text("AI HUB", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                color = hubColors.onSurface)
+                            Text("YOUR DIGITAL COMMAND CENTER", style = MaterialTheme.typography.labelSmall,
+                                color = hubColors.primary, letterSpacing = 1.1.sp)
+                        }
+                        Surface(shape = androidx.compose.foundation.shape.CircleShape, color = androidx.compose.ui.graphics.Color(0xFF15364A)) {
+                            Text("● ONLINE", Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                style = MaterialTheme.typography.labelSmall, color = hubColors.primary)
+                        }
+                    }
+                    Text(page, style = MaterialTheme.typography.headlineMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        color = hubColors.onSurface)
+    
+                }
                 when(page) {
                     "Tools" -> {
                         Text("Connect and use your Android and cloud capabilities.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -334,13 +430,26 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         }
                     }
                     "Overview" -> {
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Your AI workspace", style = MaterialTheme.typography.titleLarge)
-                                Text("One command center for AI, agents, Android integrations, and cloud tools.")
-                                Text("Main Agent • Approval-first execution", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                                Text("Provider: " + if (apiKey.isBlank()) "API key required" else status)
-                                Text("MCP: " + if (connectedMcpServer.isBlank()) "Not connected" else mcpTools.size.toString() + " tools discovered")
+                        Card(Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
+                            colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF11223B))) {
+                            Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(
+                                androidx.compose.ui.graphics.Color(0xFF153A58), androidx.compose.ui.graphics.Color(0xFF172343),
+                                androidx.compose.ui.graphics.Color(0xFF251C49)))).padding(22.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("WELCOME BACK", style = MaterialTheme.typography.labelMedium, color = hubColors.primary,
+                                    letterSpacing = 1.8.sp)
+                                Text("Your AI workspace.", style = MaterialTheme.typography.headlineSmall, color = hubColors.onSurface,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                Text("One command center for AI, agents, Android integrations and cloud tools.",
+                                    style = MaterialTheme.typography.bodyMedium, color = androidx.compose.ui.graphics.Color(0xFFD2E0F4))
+                                Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(50), color = androidx.compose.ui.graphics.Color(0xFF183E54)) {
+                                    Text("✦  MAIN AGENT  •  APPROVAL-FIRST", Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                                        style = MaterialTheme.typography.labelSmall, color = hubColors.primary)
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    StatusPill("PROVIDER", if (apiKey.isBlank()) "Setup needed" else status)
+                                    StatusPill("MCP", if (connectedMcpServer.isBlank()) "Disconnected" else "${mcpTools.size} tools")
+                                }
                             }
                         }
                         Text("Workspace snapshot", style = MaterialTheme.typography.titleMedium)
@@ -888,19 +997,78 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         Text(if (ttsReady) "Text-to-speech: ready" else "Text-to-speech: initializing or unavailable", style = MaterialTheme.typography.bodySmall)
                     }
                     "Chat" -> {
-                        Text("Provider: Kilo AI Gateway", style = MaterialTheme.typography.titleMedium)
-                        OutlinedTextField(value = model, onValueChange = { model = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Primary model ID") }, singleLine = true)
-                        Text("Use a model ID supported by your configured primary provider.")
-                        OutlinedTextField(value = maxOutputTokens, onValueChange = { value -> maxOutputTokens = value.filter { it.isDigit() }.take(5) }, modifier = Modifier.fillMaxWidth(), label = { Text("Max output tokens (256–8192)") }, singleLine = true)
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                if (!historyLoaded) Text("Loading saved conversation...")
-                                else if (messages.isEmpty()) Text("Your conversation will appear here.")
-                                Text("Full history is saved locally. Only relevant context is sent to the model.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color(0xFF102638)).padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Surface(shape = androidx.compose.foundation.shape.CircleShape, color = androidx.compose.ui.graphics.Color(0xFF164B61)) {
+                                Text("AI", Modifier.padding(12.dp), color = hubColors.primary, style = MaterialTheme.typography.titleMedium)
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("AI HUB Assistant", style = MaterialTheme.typography.titleMedium, color = hubColors.onSurface)
+                                Text(if (busy) "typing…" else "Private conversation • saved on device", style = MaterialTheme.typography.labelSmall, color = hubColors.primary)
+                            }
+                            TextButton(onClick = { page = "Overview" }) { Text("Close") }
+                        }
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = { chatSettingsExpanded = !chatSettingsExpanded }) {
+                                Text(if (chatSettingsExpanded) "Hide chat settings" else "Chat settings  ⚙")
+                            }
+                        }
+                        if (chatSettingsExpanded) {
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("Provider: Kilo AI Gateway", style = MaterialTheme.typography.labelMedium, color = hubColors.onSurfaceVariant)
+                                OutlinedTextField(value = model, onValueChange = { model = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Primary model ID") }, singleLine = true)
+                                OutlinedTextField(value = maxOutputTokens, onValueChange = { value -> maxOutputTokens = value.filter { it.isDigit() }.take(5) }, modifier = Modifier.fillMaxWidth(), label = { Text("Max output tokens (256–8192)") }, singleLine = true)
+                            }
+                        }
+                        Card(Modifier.fillMaxWidth().weight(1f), colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF0E1D29))) {
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(
+                                        androidx.compose.ui.graphics.Color(0xFF102333),
+                                        androidx.compose.ui.graphics.Color(0xFF0B1B29),
+                                        androidx.compose.ui.graphics.Color(0xFF102333)
+                                    )))
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 12.dp, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text("TODAY", modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    color = androidx.compose.ui.graphics.Color(0xFF8DA6B2), style = MaterialTheme.typography.labelSmall)
+                                if (!historyLoaded) Text("Loading saved conversation...", color = hubColors.onSurface)
+                                else if (messages.isEmpty()) {
+                                    Surface(
+                                        modifier = Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally),
+                                        color = androidx.compose.ui.graphics.Color(0xFF1B3442),
+                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+                                    ) {
+                                        Text("Your AI HUB conversation starts here.", Modifier.padding(12.dp),
+                                            color = androidx.compose.ui.graphics.Color(0xFFD6E5EA), style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
                                 messages.forEach { message ->
-                                    Text(if (message.role == "user") "YOU" else "AI HUB", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                    Text(message.content)
-                                    HorizontalDivider()
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.role == "user") Arrangement.End else Arrangement.Start) {
+                                        Surface(
+                                            modifier = Modifier.widthIn(max = 310.dp),
+                                            shape = androidx.compose.foundation.shape.RoundedCornerShape(
+                                                topStart = 18.dp, topEnd = 18.dp,
+                                                bottomEnd = if (message.role == "user") 5.dp else 18.dp,
+                                                bottomStart = if (message.role == "user") 18.dp else 5.dp
+                                            ),
+                                            color = if (message.role == "user") androidx.compose.ui.graphics.Color(0xFF075E54) else androidx.compose.ui.graphics.Color(0xFF1B2C3A)
+                                        ) {
+                                            Column(Modifier.padding(horizontal = 13.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                Text(message.content, color = androidx.compose.ui.graphics.Color(0xFFEAF3F7), style = MaterialTheme.typography.bodyMedium)
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                                    Text(
+                                                        java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(java.util.Date(message.createdAt)) +
+                                                            if (message.role == "user") "  ✓" else "",
+                                                        color = androidx.compose.ui.graphics.Color(0xFFA9C3C8),
+                                                        style = MaterialTheme.typography.labelSmall
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                                 if (streamingText.isNotEmpty()) {
                                     Text("AI HUB • GENERATING", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
@@ -908,7 +1076,29 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 }
                             }
                         }
-                        OutlinedTextField(value = prompt, onValueChange = { prompt = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Message") }, placeholder = { Text("Ask something...") }, minLines = 2, maxLines = 5)
+                        Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color(0xFF102638)).padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.Bottom) {
+                            OutlinedButton(
+                                onClick = { textAttachmentLauncher.launch("text/*") },
+                                enabled = !busy,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp)
+                            ) { Text("＋") }
+                            OutlinedButton(
+                                onClick = {
+                                    val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak your message")
+                                    }
+                                    try { speechLauncher.launch(speechIntent) } catch (_: Exception) { chatStatus = "Speech recognition is unavailable on this device." }
+                                },
+                                enabled = !busy,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp)
+                            ) { Text("🎙") }
+                            OutlinedTextField(value = prompt, onValueChange = { prompt = it }, modifier = Modifier.weight(1f), label = { Text("Message") }, placeholder = { Text("Type a message…") }, minLines = 1, maxLines = 4, shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+                        }
+                        if (attachmentStatus.isNotBlank()) {
+                            Text(attachmentStatus, Modifier.padding(horizontal = 14.dp), style = MaterialTheme.typography.labelSmall, color = hubColors.onSurfaceVariant)
+                        }
                         Button(onClick = {
                             val rawQuestion = prompt.trim()
                             if (rawQuestion.startsWith("/")) {
@@ -1066,7 +1256,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 busy = false
                             }
                         }, enabled = !busy && prompt.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-                            Text(if (busy) "Streaming..." else "Send message")
+                            Text(if (busy) "Sending…" else "➤  Send")
                         }
                         Text(chatStatus, color = MaterialTheme.colorScheme.secondary)
                         Text(tokenStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)

@@ -40,7 +40,7 @@ class ChatHistoryStore(context: Context) : SQLiteOpenHelper(
         val result = mutableListOf<ChatMessage>()
         readableDatabase.query(
             "messages",
-            arrayOf("role", "content"),
+            arrayOf("role", "content", "created_at"),
             null,
             null,
             null,
@@ -49,8 +49,9 @@ class ChatHistoryStore(context: Context) : SQLiteOpenHelper(
         ).use { cursor ->
             val roleIndex = cursor.getColumnIndexOrThrow("role")
             val contentIndex = cursor.getColumnIndexOrThrow("content")
+            val createdAtIndex = cursor.getColumnIndexOrThrow("created_at")
             while (cursor.moveToNext()) {
-                result.add(ChatMessage(cursor.getString(roleIndex), cursor.getString(contentIndex)))
+                result.add(ChatMessage(cursor.getString(roleIndex), cursor.getString(contentIndex), createdAt = cursor.getLong(createdAtIndex)))
             }
         }
         return result

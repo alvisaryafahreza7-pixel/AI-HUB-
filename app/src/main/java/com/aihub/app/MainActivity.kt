@@ -15,6 +15,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.sp
@@ -43,6 +44,46 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+
+private fun Modifier.aiHubLiquidGlass(): Modifier = this
+    .then(androidx.compose.ui.Modifier
+        .clip(androidx.compose.foundation.shape.RoundedCornerShape(26.dp))
+        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(
+            androidx.compose.ui.graphics.Color(0xCC183A55),
+            androidx.compose.ui.graphics.Color(0xAA172743),
+            androidx.compose.ui.graphics.Color(0xBB30234F)
+        )))
+        .border(
+            1.dp,
+            androidx.compose.ui.graphics.Brush.linearGradient(listOf(
+                androidx.compose.ui.graphics.Color(0x887BEAFF),
+                androidx.compose.ui.graphics.Color(0x55FFFFFF),
+                androidx.compose.ui.graphics.Color(0x887F70FF)
+            )),
+            androidx.compose.foundation.shape.RoundedCornerShape(26.dp)
+        ))
+
+private fun aiHubTypography(): androidx.compose.material3.Typography {
+    val base = androidx.compose.material3.Typography()
+    val family = androidx.compose.ui.text.font.FontFamily.SansSerif
+    return base.copy(
+        displayLarge = base.displayLarge.copy(fontFamily = family),
+        displayMedium = base.displayMedium.copy(fontFamily = family),
+        displaySmall = base.displaySmall.copy(fontFamily = family),
+        headlineLarge = base.headlineLarge.copy(fontFamily = family),
+        headlineMedium = base.headlineMedium.copy(fontFamily = family),
+        headlineSmall = base.headlineSmall.copy(fontFamily = family),
+        titleLarge = base.titleLarge.copy(fontFamily = family),
+        titleMedium = base.titleMedium.copy(fontFamily = family),
+        titleSmall = base.titleSmall.copy(fontFamily = family),
+        bodyLarge = base.bodyLarge.copy(fontFamily = family),
+        bodyMedium = base.bodyMedium.copy(fontFamily = family),
+        bodySmall = base.bodySmall.copy(fontFamily = family),
+        labelLarge = base.labelLarge.copy(fontFamily = family),
+        labelMedium = base.labelMedium.copy(fontFamily = family),
+        labelSmall = base.labelSmall.copy(fontFamily = family)
+    )
+}
 
 private val httpClient: OkHttpClient by lazy {
     OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS)
@@ -319,7 +360,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
         onSurface = androidx.compose.ui.graphics.Color(0xFFEAF3FF),
         onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFFAABBD3)
     )
-    MaterialTheme(colorScheme = hubColors) {
+    MaterialTheme(colorScheme = hubColors, typography = aiHubTypography()) {
         Scaffold(
             containerColor = hubColors.background,
             bottomBar = {
@@ -347,8 +388,8 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                 Modifier.fillMaxSize().padding(padding)
                     .background(if (page == "Chat") androidx.compose.ui.graphics.Color(0xFF0B1724) else androidx.compose.ui.graphics.Color(0xFF060B19))
                     .then(if (page == "Chat") Modifier else Modifier.verticalScroll(rememberScrollState()))
-                    .padding(if (page == "Chat") 0.dp else 18.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                    .padding(if (page == "Chat") 0.dp else 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (page != "Chat") {
                     Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -396,9 +437,21 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         }
                         if (toolDestinations.isEmpty()) Text("No matching tools. Try MCP, Cloud, Browser, Voice, or Android.")
                         toolDestinations.forEach { (destination, label) ->
-                            OutlinedButton(onClick = { page = destination }, modifier = Modifier.fillMaxWidth()) {
-                                Text(label)
-                            }
+                            OutlinedButton(
+                                onClick = { page = destination },
+                                modifier = Modifier.fillMaxWidth().border(
+                                    1.dp,
+                                    androidx.compose.ui.graphics.Brush.linearGradient(listOf(
+                                        androidx.compose.ui.graphics.Color(0xFF35D9F5),
+                                        androidx.compose.ui.graphics.Color(0xFF8878FF)
+                                    )),
+                                    androidx.compose.foundation.shape.CircleShape
+                                ),
+                                shape = androidx.compose.foundation.shape.CircleShape,
+                                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                    containerColor = androidx.compose.ui.graphics.Color(0x66182D49)
+                                )
+                            ) { Text(label, color = hubColors.primary) }
                         }
                     }
                     "More" -> {
@@ -424,17 +477,27 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         }
                         if (moreDestinations.isEmpty()) Text("No matching features. Try Providers, Commander, Memory, Skills, or Automation.")
                         moreDestinations.forEach { (destination, label) ->
-                            OutlinedButton(onClick = { page = destination }, modifier = Modifier.fillMaxWidth()) {
-                                Text(label)
-                            }
+                            OutlinedButton(
+                                onClick = { page = destination },
+                                modifier = Modifier.fillMaxWidth().border(
+                                    1.dp,
+                                    androidx.compose.ui.graphics.Brush.linearGradient(listOf(
+                                        androidx.compose.ui.graphics.Color(0xFF35D9F5),
+                                        androidx.compose.ui.graphics.Color(0xFF8878FF)
+                                    )),
+                                    androidx.compose.foundation.shape.CircleShape
+                                ),
+                                shape = androidx.compose.foundation.shape.CircleShape,
+                                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                    containerColor = androidx.compose.ui.graphics.Color(0x66182D49)
+                                )
+                            ) { Text(label, color = hubColors.primary) }
                         }
                     }
                     "Overview" -> {
                         Card(Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
                             colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF11223B))) {
-                            Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(
-                                androidx.compose.ui.graphics.Color(0xFF153A58), androidx.compose.ui.graphics.Color(0xFF172343),
-                                androidx.compose.ui.graphics.Color(0xFF251C49)))).padding(22.dp),
+                            Column(Modifier.fillMaxWidth().aiHubLiquidGlass().padding(22.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text("WELCOME BACK", style = MaterialTheme.typography.labelMedium, color = hubColors.primary,
                                     letterSpacing = 1.8.sp)
@@ -997,7 +1060,11 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         Text(if (ttsReady) "Text-to-speech: ready" else "Text-to-speech: initializing or unavailable", style = MaterialTheme.typography.bodySmall)
                     }
                     "Chat" -> {
-                        Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color(0xFF102638)).padding(horizontal = 16.dp, vertical = 12.dp),
+                        Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(
+                            androidx.compose.ui.graphics.Color(0xFF123D55),
+                            androidx.compose.ui.graphics.Color(0xFF182B4A),
+                            androidx.compose.ui.graphics.Color(0xFF29234F)
+                        ))).padding(horizontal = 16.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Surface(shape = androidx.compose.foundation.shape.CircleShape, color = androidx.compose.ui.graphics.Color(0xFF164B61)) {
                                 Text("AI", Modifier.padding(12.dp), color = hubColors.primary, style = MaterialTheme.typography.titleMedium)
@@ -1260,7 +1327,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         }
                         Text(chatStatus, color = MaterialTheme.colorScheme.secondary)
                         Text(tokenStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                        Text("Token Saver: conservative input cleanup, relevance-based context selection, concise-output guidance, and bounded retry handling. Original user messages remain unchanged in the archive. Commands: /compact, /usage, /saver, /help. Optional automatic MCP calling is limited to approved read-only tools when enabled in the MCP tab.")
+                        Text("Token Saver is active. Type /help for commands or /usage for token estimates. Approved read-only MCP tools run only when enabled.")
                     }
                     "Embedded Agent" -> {
                         Card(Modifier.fillMaxWidth()) {
@@ -1856,14 +1923,23 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         Text("External Commander bridge: Not connected. This workspace does not claim that this ChatGPT session is embedded in the app.")
                     }
                     "Agents" -> {
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Card(
+                            Modifier.fillMaxWidth(),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
+                            colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF13243B))
+                        ) {
+                            Column(
+                                Modifier.fillMaxWidth().aiHubLiquidGlass().padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text("AGENT WORKSPACE", style = MaterialTheme.typography.labelSmall,
+                                    color = hubColors.primary, letterSpacing = 1.5.sp)
                                 Text("Agent Command Center", style = MaterialTheme.typography.titleLarge)
-                                Text("The Commander plans and reviews work. AI HUB Main Agent coordinates local capabilities beneath it, and the first-party Embedded Agent can perform a specialist review. Compatible external agents can be discovered through A2A 1.0; sending them tasks always requires a separate explicit approval.")
+                                Text("The Commander plans and reviews work. The Main Agent coordinates AI HUB capabilities, while the Embedded Agent handles specialist tasks. External A2A agents require separate approval before receiving tasks.")
                                 Text(agentRecords.size.toString() + " local profiles • Approval-first policy", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                                Button(onClick = { page = "Commander" }, modifier = Modifier.fillMaxWidth()) { Text("Create and review a task plan") }
-                                OutlinedButton(onClick = { page = "Chat" }, modifier = Modifier.fillMaxWidth()) { Text("Open Main Agent chat") }
-                                Button(onClick = { page = "Embedded Agent" }, modifier = Modifier.fillMaxWidth()) { Text("Open Embedded Agent") }
+                                Button(onClick = { page = "Commander" }, modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.CircleShape) { Text("Create and review a task plan") }
+                                OutlinedButton(onClick = { page = "Chat" }, modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.CircleShape) { Text("Open Main Agent chat") }
+                                Button(onClick = { page = "Embedded Agent" }, modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.CircleShape) { Text("Open Embedded Agent") }
                             }
                         }
                         Text("Local task board", style = MaterialTheme.typography.titleMedium)

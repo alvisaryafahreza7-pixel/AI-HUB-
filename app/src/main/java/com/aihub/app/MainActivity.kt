@@ -13,6 +13,8 @@ import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -54,6 +56,21 @@ class MainActivity : ComponentActivity() {
             CommanderShareBridge.sanitizeSharedText(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString())
         } else ""
         setContent { HubScreen(SecretStore(this), McpServerStore(this), ChatHistoryStore(this), WorkspaceStore(this), AgentAutomationStore(this), sharedText) }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.StatusPill(label: String, value: String) {
+    Surface(
+        modifier = Modifier.weight(1f),
+        color = androidx.compose.ui.graphics.Color(0x332BD8F2),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color(0xFF8CA9C8))
+            Text(value, style = MaterialTheme.typography.bodySmall, color = androidx.compose.ui.graphics.Color(0xFFEAF6FF),
+                maxLines = 1)
+        }
     }
 }
 

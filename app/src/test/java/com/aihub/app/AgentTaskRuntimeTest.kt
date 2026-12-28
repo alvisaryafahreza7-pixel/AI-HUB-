@@ -55,4 +55,55 @@ class AgentTaskRuntimeTest {
             fail("Duplicate IDs should be rejected")
         } catch (_: IllegalArgumentException) { }
     }
+
+    @Test fun mcpExecutorCallsOnlyDiscoveredEligibleReadTool() {
+        val tool = McpTool("search_docs", "Search docs", "{}", readOnly = true, destructive = false)
+        var calledName = ""
+        val executor = McpReadOnlyAgentStepExecutor(
+            server = McpServerConfig("Test", "https://example.com/mcp", ""),
+            sessionId = "session",
+            protocol = "2025-03-26",
+            availableTools = listOf(tool),
+            callTool = { _, _, _, name, args -> calledName = name; args }
+        )
+        val output = executor.execute(AgentPlanStep("read", "Search", AgentStepKind.MCP_READ, toolName = "search_docs", argumentsJson = """{"q":"hub"}"""))
+        assertEquals("search_docs", calledName)
+        assertEquals("""{"q":"hub"}""", output)
+    }
+
+    @Test fun mcpExecutorRejectsUnlistedOrUnsafeToolBeforeNetworkCall() {
+        val safe = McpTool("search_docs", "Search docs", "{}", readOnly = true, destructive = false)
+        var calls = 0
+        val executor = McpReadOnlyAgentStepExecutor(
+            server = McpServerConfig("Test", "https://example.com/mcp", ""),
+            sessionId = null, protocol = "2025-03-26", availableTools = listOf(safe),
+            callTool = { _, _, _, _, _ -> calls++; "unexpected" }
+        )
+        try {
+            executor.execute(AgentPlanStep("bad", "Write", AgentStepKind.MCP_READ, toolName = "write_file"))
+            fail("Unlisted tool must be rejected")
+        } catch (_: IllegalArgumentException) { }
+        try {
+            executor.execute(AgentPlanStep("bad2", "Unknown", AgentStepKind.MCP_READ, toolName = "unknown_tool"))
+            fail("Unknown tool must be rejected")
+        } catch (_: IllegalArgumentException) { }
+        assertEquals(0, calls)
+    }
+
+    @Test fun mcpExecutorRejectsWrongStepKindAndInvalidArguments() {
+        val tool = McpTool("search_docs", "Search docs", "{}", readOnly = true, destructive = false)
+        val executor = McpReadOnlyAgentStepExecutor(
+            server = McpServerConfig("Test", "https://example.com/mcp", ""),
+            sessionId = null, protocol = "2025-03-26", availableTools = listOf(tool),
+            callTool = { _, _, _, _, _ -> "unexpected" }
+        )
+        try {
+            executor.execute(AgentPlanStep("device", "Tap", AgentStepKind.DEVICE_ACTION, toolName = "search_docs"))
+            fail("Device action must be rejected")
+        } catch (_: IllegalArgumentException) { }
+        try {
+            executor.execute(AgentPlanStep("json", "Search", AgentStepKind.MCP_READ, toolName = "search_docs", argumentsJson = "[]"))
+            fail("Arguments must be a JSON object")
+        } catch (_: Exception) { }
+    }
 }

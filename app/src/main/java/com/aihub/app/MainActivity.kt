@@ -79,6 +79,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var status by remember { mutableStateOf("Not tested") }
     var busy by remember { mutableStateOf(false) }
     var page by remember { mutableStateOf(if (initialSharedText.isNotBlank()) "Commander" else "Overview") }
+    var permissionRefresh by remember { mutableStateOf(0) }
     var hubSearchQuery by remember { mutableStateOf("") }
     var model by remember(context) { mutableStateOf(settings.getString("ai_primary_model", "kilo-auto/efficient") ?: "kilo-auto/efficient") }
     var prompt by remember { mutableStateOf("") }
@@ -371,6 +372,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                     }
                     "Permissions" -> {
                         Text("Permission Center", style = MaterialTheme.typography.titleMedium)
+                        OutlinedButton(onClick = { permissionRefresh++ }, modifier = Modifier.fillMaxWidth()) { Text(if (permissionRefresh == 0) "Refresh access status" else "Refresh access status • refreshed") }
                         Text("AI HUB shows the access it currently declares and provides safe links to Android's special-access settings. Grant only what you understand and need; Android may require you to confirm each change.")
                         PermissionCenter.sections.forEach { section ->
                             Text(section.title, style = MaterialTheme.typography.titleSmall)

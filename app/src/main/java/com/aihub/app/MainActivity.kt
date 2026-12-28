@@ -1697,6 +1697,11 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 }
                             }
                         }, enabled = agentTaskTitle.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Add task to board") }
+                        Text(
+                            "Task board status is manual tracking only. It does not mean an AI agent has executed the task; execution adapters are not connected yet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
                         if (agentTasks.isEmpty()) Text("No local tasks yet.")
                         agentTasks.forEach { task ->
                             Card(Modifier.fillMaxWidth()) {
@@ -1726,10 +1731,10 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                         if (nextAction != null) {
                                             val actionLabel = when (task.status) {
                                                 "Draft" -> "Approve"
-                                                "Approved" -> "Set in progress (manual)"
-                                                "Blocked" -> "Resume status (manual)"
-                                                "Failed" -> "Re-approve (manual)"
-                                                else -> "Confirm complete manually"
+                                                "Approved" -> "Set status manually: In progress"
+                                                "Blocked" -> "Set status manually: In progress"
+                                                "Failed" -> "Re-approve task"
+                                                else -> "Set status manually: Completed"
                                             }
                                             Button(onClick = {
                                                 scope.launch {

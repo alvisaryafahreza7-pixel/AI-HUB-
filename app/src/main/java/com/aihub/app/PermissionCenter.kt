@@ -10,7 +10,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Process
 import android.provider.Settings
-import android.text.TextUtils
 import android.content.ComponentName
 
 data class PermissionItem(
@@ -109,7 +108,7 @@ object PermissionCenter {
         }
         if (item.title == "Termux command bridge") {
             val declared = context.packageManager.checkPermission(item.permission!!, context.packageName) == PackageManager.PERMISSION_GRANTED
-            return if (declared) "Permission declared • Termux-side authorization and connection not verified" else "Permission not declared"
+            return if (declared) "Permission granted to AI HUB • Termux-side authorization and connection not verified" else "Declared by AI HUB • not granted; Termux-side authorization and connection not verified"
         }
         return when (item.settingsAction) {
             Settings.ACTION_MANAGE_OVERLAY_PERMISSION ->

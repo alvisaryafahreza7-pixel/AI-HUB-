@@ -48,7 +48,7 @@ private val httpClient: OkHttpClient by lazy {
         .readTimeout(60, TimeUnit.SECONDS).writeTimeout(20, TimeUnit.SECONDS)
         .callTimeout(70, TimeUnit.SECONDS).build()
 }
-data class ChatMessage(val role: String, val content: String, val toolCallId: String? = null, val toolCallsJson: String? = null)
+data class ChatMessage(val role: String, val content: String, val toolCallId: String? = null, val toolCallsJson: String? = null, val createdAt: Long = System.currentTimeMillis())
 private data class StreamEvent(val delta: String? = null, val usage: String? = null, val error: String? = null, val status: String? = null, val toolCalls: List<OpenAiToolCall>? = null, val done: Boolean = false)
 
 class MainActivity : ComponentActivity() {
@@ -978,15 +978,35 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         OutlinedTextField(value = model, onValueChange = { model = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Primary model ID") }, singleLine = true)
                         Text("Use a model ID supported by your configured primary provider.")
                         OutlinedTextField(value = maxOutputTokens, onValueChange = { value -> maxOutputTokens = value.filter { it.isDigit() }.take(5) }, modifier = Modifier.fillMaxWidth(), label = { Text("Max output tokens (256–8192)") }, singleLine = true)
-                        Card(Modifier.fillMaxWidth()) {
+                        Card(Modifier.fillMaxWidth().weight(1f), colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF0E1D29))) {
                             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 if (!historyLoaded) Text("Loading saved conversation...")
                                 else if (messages.isEmpty()) Text("Your conversation will appear here.")
                                 Text("Full history is saved locally. Only relevant context is sent to the model.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                 messages.forEach { message ->
-                                    Text(if (message.role == "user") "YOU" else "AI HUB", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                    Text(message.content)
-                                    HorizontalDivider()
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.role == "user") Arrangement.End else Arrangement.Start) {
+                                        Surface(
+                                            modifier = Modifier.widthIn(max = 310.dp),
+                                            shape = androidx.compose.foundation.shape.RoundedCornerShape(
+                                                topStart = 18.dp, topEnd = 18.dp,
+                                                bottomEnd = if (message.role == "user") 5.dp else 18.dp,
+                                                bottomStart = if (message.role == "user") 18.dp else 5.dp
+                                            ),
+                                            color = if (message.role == "user") androidx.compose.ui.graphics.Color(0xFF075E54) else androidx.compose.ui.graphics.Color(0xFF1B2C3A)
+                                        ) {
+                                            Column(Modifier.padding(horizontal = 13.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                Text(message.content, color = androidx.compose.ui.graphics.Color(0xFFEAF3F7), style = MaterialTheme.typography.bodyMedium)
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                                    Text(
+                                                        java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(java.util.Date(message.createdAt)) +
+                                                            if (message.role == "user") "  ✓" else "",
+                                                        color = androidx.compose.ui.graphics.Color(0xFFA9C3C8),
+                                                        style = MaterialTheme.typography.labelSmall
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                                 if (streamingText.isNotEmpty()) {
                                     Text("AI HUB • GENERATING", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)

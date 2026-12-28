@@ -120,6 +120,8 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var agentRecords by remember { mutableStateOf(emptyList<AgentRecord>()) }
     var agentTasks by remember { mutableStateOf(emptyList<AgentTaskRecord>()) }
     var taskExecutionHistory by remember { mutableStateOf(emptyMap<Long, String>()) }
+    var taskExecutionBusyId by remember { mutableStateOf<Long?>(null) }
+    var taskExecutionStatus by remember { mutableStateOf("") }
     var agentTaskTitle by remember { mutableStateOf("") }
     var agentTaskDetails by remember { mutableStateOf("") }
     var agentTaskAssignee by remember { mutableStateOf("main") }
@@ -1698,11 +1700,12 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                             }
                         }, enabled = agentTaskTitle.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Add task to board") }
                         Text(
-                            "Task board status is manual tracking only. It does not mean an AI agent has executed the task; execution adapters are not connected yet.",
+                            "Task board status is manual tracking. Approved tasks can run one explicit read-only MCP tool call when a server and eligible tool are connected; general autonomous task execution is not yet available.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.secondary
                         )
                         if (agentTasks.isEmpty()) Text("No local tasks yet.")
+                        if (taskExecutionStatus.isNotBlank()) Text(taskExecutionStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         agentTasks.forEach { task ->
                             Card(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1718,6 +1721,45 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                         Text(stepArray.length().toString() + " recorded steps • Started " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(execution.optLong("startedAt"))), style = MaterialTheme.typography.labelSmall)
                                     } else {
                                         Text("Execution history: No execution recorded.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                    }
+                                    if (task.status == "Approved") {
+                                        val chosenTool = mcpTools.firstOrNull { it.name == selectedMcpTool && McpToolPolicy.isEligible(it) }
+                                        val serverReady = connectedMcpServer.isNotBlank() && mcpServers.any { it.endpoint == connectedMcpServer }
+                                        Text("Runs one approved read-only MCP call using the selected tool and JSON arguments from Tools > MCP. No device actions or writes.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                        Button(
+                                            onClick = {
+                                                val server = mcpServers.firstOrNull { it.endpoint == connectedMcpServer }
+                                                if (server == null || chosenTool == null) { taskExecutionStatus = "Connect an MCP server and select an eligible read-only tool in Tools > MCP first."; return@Button }
+                                                if (toolArguments.length > McpToolPolicy.MAX_ARGUMENT_CHARS) { taskExecutionStatus = "MCP arguments exceed the safety limit."; return@Button }
+                                                try { JSONObject(toolArguments) } catch (_: Exception) { taskExecutionStatus = "MCP arguments must be a valid JSON object."; return@Button }
+                                                taskExecutionBusyId = task.id
+                                                taskExecutionStatus = "Running approved read-only MCP step..."
+                                                scope.launch {
+                                                    var runId: Long? = null
+                                                    val stepId = "task-" + task.id + "-mcp-read"
+                                                    try {
+                                                        runId = withContext(Dispatchers.IO) { agentStore.beginTaskExecution(task.id) }
+                                                        val step = AgentPlanStep(id = stepId, title = task.title, kind = AgentStepKind.MCP_READ, toolName = chosenTool.name, argumentsJson = toolArguments)
+                                                        val executor = McpReadOnlyAgentStepExecutor(server, mcpSessionId, mcpProtocolVersion, mcpTools)
+                                                        val result = withContext(Dispatchers.IO) { AgentTaskRuntime(executor).run(listOf(step)) }
+                                                        withContext(Dispatchers.IO) { agentStore.finishTaskExecution(runId!!, result) }
+                                                        taskExecutionStatus = result.summary
+                                                    } catch (e: Exception) {
+                                                        val message = (e.message ?: "Unknown execution error").take(220)
+                                                        if (runId != null) {
+                                                            val failed = AgentRunResult(AgentRunStatus.FAILED, listOf(AgentStepResult(stepId, AgentStepStatus.FAILED, error = message)), "Execution failed: " + message)
+                                                            runCatching { withContext(Dispatchers.IO) { agentStore.finishTaskExecution(runId!!, failed) } }
+                                                        }
+                                                        taskExecutionStatus = "Execution failed: " + message
+                                                    } finally {
+                                                        agentTasks = withContext(Dispatchers.IO) { agentStore.agentTasks() }
+                                                        taskExecutionBusyId = null
+                                                    }
+                                                }
+                                            },
+                                            enabled = taskExecutionBusyId == null && serverReady && chosenTool != null,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) { Text(if (taskExecutionBusyId == task.id) "Executing..." else "Execute approved MCP read") }
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         val nextAction = when (task.status) {

@@ -372,7 +372,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                     }
                     "Permissions" -> {
                         Text("Permission Center", style = MaterialTheme.typography.titleMedium)
-                        OutlinedButton(onClick = { permissionRefresh++ }, modifier = Modifier.fillMaxWidth()) { Text("Refresh access status") }
+                        OutlinedButton(onClick = { permissionRefresh++ }, modifier = Modifier.fillMaxWidth()) { Text(if (permissionRefresh == 0) "Refresh access status" else "Refresh access status • refreshed") }
                         Text("AI HUB shows the access it currently declares and provides safe links to Android's special-access settings. Grant only what you understand and need; Android may require you to confirm each change.")
                         PermissionCenter.sections.forEach { section ->
                             Text(section.title, style = MaterialTheme.typography.titleSmall)

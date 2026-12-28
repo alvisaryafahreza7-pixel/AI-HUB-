@@ -202,6 +202,8 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var dhizukuPermissionStatus by remember { mutableStateOf("Permission not requested") }
     var dhizukuScopesStatus by remember { mutableStateOf("Delegated scopes have not been read.") }
     var termuxCommandStatus by remember { mutableStateOf("No Termux command has been run.") }
+    var shizukuCommandStatus by remember { mutableStateOf("No Shizuku diagnostic has been run.") }
+    var dhizukuPolicyStatus by remember { mutableStateOf("Dhizuku DPM status has not been inspected.") }
     val shizukuPermissionListener = remember {
         Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
             if (requestCode == 7401) {
@@ -727,6 +729,18 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 enabled = snapshot.shizukuInstalled && snapshot.shizukuBinderAlive,
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text("Request Shizuku permission") }
+                            OutlinedButton(
+                                onClick = {
+                                    shizukuCommandStatus = "Running the fixed read-only identity check..."
+                                    scope.launch(Dispatchers.IO) {
+                                        val result = ShizukuCommandBridge.runIdentityCheck(explicitlyApproved = true)
+                                        withContext(Dispatchers.Main) { shizukuCommandStatus = result }
+                                    }
+                                },
+                                enabled = snapshot.shizukuBinderAlive && snapshot.shizukuPermissionGranted,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Run safe Shizuku identity check") }
+                            Text(shizukuCommandStatus, style = MaterialTheme.typography.bodySmall)
                             IntegrationStatusCard("Dhizuku", snapshot.dhizukuInstalled, snapshot.dhizukuConnected,
                                 if (snapshot.dhizukuConnected) "Service connected • Permission ${if (snapshot.dhizukuPermissionGranted) "granted" else "not granted"}" else "Installed: ${snapshot.dhizukuInstalled}. Device Owner delegation is not connected.")
                             Text(dhizukuPermissionStatus, style = MaterialTheme.typography.bodySmall)
@@ -754,8 +768,14 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                         if (!Dhizuku.init(context) || !Dhizuku.isPermissionGranted()) {
                                             dhizukuScopesStatus = "Grant Dhizuku permission before reading delegated scopes."
                                         } else {
-                                            val scopes = Dhizuku.getDelegatedScopes()
-                                            dhizukuScopesStatus = if (scopes.isNullOrEmpty()) "No delegated scopes are currently granted." else scopes.joinToString(separator = " | ")
+                                            val policy = DhizukuPolicyAdapter.inspect(context)
+                                            dhizukuScopesStatus = if (policy.delegatedScopes.isEmpty()) "No delegated scopes are currently granted." else policy.delegatedScopes.joinToString(separator = " | ")
+                                            dhizukuPolicyStatus = buildString {
+                                                append(policy.message)
+                                                policy.ownerComponent?.let { append("\nOwner: ${it.flattenToShortString()}") }
+                                                append("\nOwner package is Device Owner: ${policy.ownerPackageIsDeviceOwner ?: "unknown"}")
+                                                append("\nOwner admin active: ${policy.ownerAdminActive ?: "unknown"}")
+                                            }
                                         }
                                     } catch (e: Exception) {
                                         dhizukuScopesStatus = "Could not read delegated scopes: " + (e.message ?: "unknown error")
@@ -765,12 +785,13 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text("Read delegated DPM scopes") }
                             Text(dhizukuScopesStatus, style = MaterialTheme.typography.bodySmall)
+                            Text(dhizukuPolicyStatus, style = MaterialTheme.typography.bodySmall)
                             IntegrationStatusCard("Termux", snapshot.termuxInstalled, false,
                                 if (snapshot.termuxInstalled) "Installed. On-demand read-only connection check is available; Termux does not need a permanent background service." else "Not detected.")
-                            Text("Termux diagnostic: runs only the fixed, read-only `id` command in a visible Termux session. No arbitrary command input is accepted.", style = MaterialTheme.typography.bodySmall)
+                            Text("Termux diagnostic: runs only the fixed, read-only `id` command and returns bounded stdout, stderr, and exit status. No arbitrary command input is accepted.", style = MaterialTheme.typography.bodySmall)
                             Button(
                                 onClick = {
-                                    termuxCommandStatus = TermuxCommandBridge.runIdentityCheck(context)
+                                    termuxCommandStatus = TermuxCommandBridge.runIdentityCheck(context, explicitlyApproved = true) { result -> termuxCommandStatus = result }
                                 },
                                 enabled = snapshot.termuxInstalled,
                                 modifier = Modifier.fillMaxWidth()
@@ -795,7 +816,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 OutlinedButton(onClick = { SystemIntegrationBridge.openPackage(context, "com.androidharness.app") }, enabled = snapshot.androidHarnessInstalled) { Text("AndroidHarness") }
                             }
                         }
-                        Text("Termux currently supports one fixed read-only diagnostic command after you enable external app commands in Termux. No device policy is changed and no arbitrary shell input is exposed.")
+                        Text("Main Agent device policy: fixed read-only diagnostics require an explicit user tap. DPM mutations remain blocked until an action-specific confirmation flow and delegated-scope checks are implemented.")
                     }
                     "Cloud" -> {
                         Text("External Cloud & Integration Hub", style = MaterialTheme.typography.titleMedium)

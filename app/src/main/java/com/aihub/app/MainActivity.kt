@@ -256,27 +256,69 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
         }
     }
 
-    MaterialTheme(colorScheme = darkColorScheme()) {
-        Scaffold(bottomBar = {
-            NavigationBar {
-                listOf("Overview", "Chat", "Agents", "Tools", "More").forEach { item ->
-                    NavigationBarItem(
-                        selected = if (item == "Tools") page in listOf("Tools", "Browser", "Voice", "MCP", "A2A", "Integrations", "Cloud")
+    val hubColors = darkColorScheme(
+        primary = androidx.compose.ui.graphics.Color(0xFF35D9F5),
+        onPrimary = androidx.compose.ui.graphics.Color(0xFF00131D),
+        secondary = androidx.compose.ui.graphics.Color(0xFF9B8CFF),
+        background = androidx.compose.ui.graphics.Color(0xFF060B19),
+        surface = androidx.compose.ui.graphics.Color(0xFF101A30),
+        surfaceVariant = androidx.compose.ui.graphics.Color(0xFF182642),
+        onSurface = androidx.compose.ui.graphics.Color(0xFFEAF3FF),
+        onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFFAABBD3)
+    )
+    MaterialTheme(colorScheme = hubColors) {
+        Scaffold(
+            containerColor = hubColors.background,
+            bottomBar = {
+                NavigationBar(containerColor = androidx.compose.ui.graphics.Color(0xFF0D1629), contentColor = hubColors.onSurface) {
+                    listOf("Overview", "Chat", "Agents", "Tools", "More").forEach { item ->
+                        val selected = if (item == "Tools") page in listOf("Tools", "Browser", "Voice", "MCP", "A2A", "Integrations", "Cloud")
                             else if (item == "More") page in listOf("More", "Providers", "Commander", "Memory", "Skills", "Automation")
-                            else page == item,
-                        onClick = { page = item },
-                        icon = { Text(when(item) { "Overview" -> "⌂"; "Chat" -> "◉"; "Agents" -> "◈"; "Tools" -> "⌘"; else -> "•••" }) },
-                        label = { Text(when(item) { "Overview" -> "Home"; else -> item }) }
-                    )
+                            else page == item
+                        NavigationBarItem(
+                            selected = selected, onClick = { page = item },
+                            icon = { Text(when(item) { "Overview" -> "⌂"; "Chat" -> "✧"; "Agents" -> "◎"; "Tools" -> "⌘"; else -> "•••" }, style = MaterialTheme.typography.titleLarge) },
+                            label = { Text(when(item) { "Overview" -> "Home"; else -> item }, style = MaterialTheme.typography.labelSmall) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = hubColors.primary, selectedTextColor = hubColors.primary,
+                                indicatorColor = androidx.compose.ui.graphics.Color(0xFF17334B),
+                                unselectedIconColor = androidx.compose.ui.graphics.Color(0xFF8294B2),
+                                unselectedTextColor = androidx.compose.ui.graphics.Color(0xFF8294B2)
+                            )
+                        )
+                    }
                 }
             }
-        }) { padding ->
+        ) { padding ->
             Column(
-                Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                Modifier.fillMaxSize().padding(padding)
+                    .background(androidx.compose.ui.graphics.Color(0xFF060B19))
+                    .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                Text("AI HUB", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                Text(page, style = MaterialTheme.typography.headlineLarge)
+                Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Box(Modifier.size(46.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(15.dp))
+                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(
+                            androidx.compose.ui.graphics.Color(0xFF00DDF5), androidx.compose.ui.graphics.Color(0xFF326BFF),
+                            androidx.compose.ui.graphics.Color(0xFF9B42F5))),
+                        contentAlignment = androidx.compose.ui.Alignment.Center) {
+                        Text("AI", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.titleLarge,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Black)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text("AI HUB", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                            color = hubColors.onSurface)
+                        Text("YOUR DIGITAL COMMAND CENTER", style = MaterialTheme.typography.labelSmall,
+                            color = hubColors.primary, letterSpacing = androidx.compose.ui.unit.sp(1.1f))
+                    }
+                    Surface(shape = androidx.compose.foundation.shape.CircleShape, color = androidx.compose.ui.graphics.Color(0xFF15364A)) {
+                        Text("● ONLINE", Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                            style = MaterialTheme.typography.labelSmall, color = hubColors.primary)
+                    }
+                }
+                Text(page, style = MaterialTheme.typography.headlineMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    color = hubColors.onSurface)
                 when(page) {
                     "Tools" -> {
                         Text("Connect and use your Android and cloud capabilities.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -334,13 +376,26 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         }
                     }
                     "Overview" -> {
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Your AI workspace", style = MaterialTheme.typography.titleLarge)
-                                Text("One command center for AI, agents, Android integrations, and cloud tools.")
-                                Text("Main Agent • Approval-first execution", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                                Text("Provider: " + if (apiKey.isBlank()) "API key required" else status)
-                                Text("MCP: " + if (connectedMcpServer.isBlank()) "Not connected" else mcpTools.size.toString() + " tools discovered")
+                        Card(Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
+                            colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF11223B))) {
+                            Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(
+                                androidx.compose.ui.graphics.Color(0xFF153A58), androidx.compose.ui.graphics.Color(0xFF172343),
+                                androidx.compose.ui.graphics.Color(0xFF251C49))).padding(22.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("WELCOME BACK", style = MaterialTheme.typography.labelMedium, color = hubColors.primary,
+                                    letterSpacing = androidx.compose.ui.unit.sp(1.8f))
+                                Text("Your AI workspace.", style = MaterialTheme.typography.headlineSmall, color = hubColors.onSurface,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                Text("One command center for AI, agents, Android integrations and cloud tools.",
+                                    style = MaterialTheme.typography.bodyMedium, color = androidx.compose.ui.graphics.Color(0xFFD2E0F4))
+                                Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(50), color = androidx.compose.ui.graphics.Color(0xFF183E54)) {
+                                    Text("✦  MAIN AGENT  •  APPROVAL-FIRST", Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                                        style = MaterialTheme.typography.labelSmall, color = hubColors.primary)
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    StatusPill("PROVIDER", if (apiKey.isBlank()) "Setup needed" else status)
+                                    StatusPill("MCP", if (connectedMcpServer.isBlank()) "Disconnected" else "${mcpTools.size} tools")
+                                }
                             }
                         }
                         Text("Workspace snapshot", style = MaterialTheme.typography.titleMedium)

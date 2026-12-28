@@ -44,6 +44,28 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
+private fun aiHubTypography(): androidx.compose.material3.Typography {
+    val base = androidx.compose.material3.Typography()
+    val family = androidx.compose.ui.text.font.FontFamily.SansSerif
+    return base.copy(
+        displayLarge = base.displayLarge.copy(fontFamily = family),
+        displayMedium = base.displayMedium.copy(fontFamily = family),
+        displaySmall = base.displaySmall.copy(fontFamily = family),
+        headlineLarge = base.headlineLarge.copy(fontFamily = family),
+        headlineMedium = base.headlineMedium.copy(fontFamily = family),
+        headlineSmall = base.headlineSmall.copy(fontFamily = family),
+        titleLarge = base.titleLarge.copy(fontFamily = family),
+        titleMedium = base.titleMedium.copy(fontFamily = family),
+        titleSmall = base.titleSmall.copy(fontFamily = family),
+        bodyLarge = base.bodyLarge.copy(fontFamily = family),
+        bodyMedium = base.bodyMedium.copy(fontFamily = family),
+        bodySmall = base.bodySmall.copy(fontFamily = family),
+        labelLarge = base.labelLarge.copy(fontFamily = family),
+        labelMedium = base.labelMedium.copy(fontFamily = family),
+        labelSmall = base.labelSmall.copy(fontFamily = family)
+    )
+}
+
 private val httpClient: OkHttpClient by lazy {
     OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS).writeTimeout(20, TimeUnit.SECONDS)
@@ -319,7 +341,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
         onSurface = androidx.compose.ui.graphics.Color(0xFFEAF3FF),
         onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFFAABBD3)
     )
-    MaterialTheme(colorScheme = hubColors) {
+    MaterialTheme(colorScheme = hubColors, typography = aiHubTypography()) {
         Scaffold(
             containerColor = hubColors.background,
             bottomBar = {
@@ -347,8 +369,8 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                 Modifier.fillMaxSize().padding(padding)
                     .background(if (page == "Chat") androidx.compose.ui.graphics.Color(0xFF0B1724) else androidx.compose.ui.graphics.Color(0xFF060B19))
                     .then(if (page == "Chat") Modifier else Modifier.verticalScroll(rememberScrollState()))
-                    .padding(if (page == "Chat") 0.dp else 18.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                    .padding(if (page == "Chat") 0.dp else 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (page != "Chat") {
                     Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1260,7 +1282,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         }
                         Text(chatStatus, color = MaterialTheme.colorScheme.secondary)
                         Text(tokenStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                        Text("Token Saver: conservative input cleanup, relevance-based context selection, concise-output guidance, and bounded retry handling. Original user messages remain unchanged in the archive. Commands: /compact, /usage, /saver, /help. Optional automatic MCP calling is limited to approved read-only tools when enabled in the MCP tab.")
+                        Text("Token Saver is active. Type /help for commands or /usage for token estimates. Approved read-only MCP tools run only when enabled.")
                     }
                     "Embedded Agent" -> {
                         Card(Modifier.fillMaxWidth()) {
@@ -1859,7 +1881,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Agent Command Center", style = MaterialTheme.typography.titleLarge)
-                                Text("The Commander plans and reviews work. AI HUB Main Agent coordinates local capabilities beneath it, and the first-party Embedded Agent can perform a specialist review. Compatible external agents can be discovered through A2A 1.0; sending them tasks always requires a separate explicit approval.")
+                                Text("The Commander plans and reviews work. The Main Agent coordinates AI HUB capabilities, while the Embedded Agent handles specialist tasks. External A2A agents require separate approval before receiving tasks.")
                                 Text(agentRecords.size.toString() + " local profiles • Approval-first policy", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                 Button(onClick = { page = "Commander" }, modifier = Modifier.fillMaxWidth()) { Text("Create and review a task plan") }
                                 OutlinedButton(onClick = { page = "Chat" }, modifier = Modifier.fillMaxWidth()) { Text("Open Main Agent chat") }

@@ -15,6 +15,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -273,7 +275,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
         }
     }
 
-    val hubColors = darkColorScheme(
+    val hubColors = androidx.compose.material3.darkColorScheme(
         primary = androidx.compose.ui.graphics.Color(0xFF35D9F5),
         onPrimary = androidx.compose.ui.graphics.Color(0xFF00131D),
         secondary = androidx.compose.ui.graphics.Color(0xFF9B8CFF),
@@ -315,19 +317,16 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
             ) {
                 Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Box(Modifier.size(46.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(15.dp))
-                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(
-                            androidx.compose.ui.graphics.Color(0xFF00DDF5), androidx.compose.ui.graphics.Color(0xFF326BFF),
-                            androidx.compose.ui.graphics.Color(0xFF9B42F5))),
-                        contentAlignment = androidx.compose.ui.Alignment.Center) {
-                        Text("AI", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.titleLarge,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Black)
-                    }
+                    Image(
+                        painter = painterResource(id = R.drawable.ai_hub_logo),
+                        contentDescription = "AI HUB official logo",
+                        modifier = Modifier.size(48.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                    )
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text("AI HUB", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                             color = hubColors.onSurface)
                         Text("YOUR DIGITAL COMMAND CENTER", style = MaterialTheme.typography.labelSmall,
-                            color = hubColors.primary, letterSpacing = androidx.compose.ui.unit.sp(1.1f))
+                            color = hubColors.primary, letterSpacing = 1.1.sp)
                     }
                     Surface(shape = androidx.compose.foundation.shape.CircleShape, color = androidx.compose.ui.graphics.Color(0xFF15364A)) {
                         Text("● ONLINE", Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
@@ -400,7 +399,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 androidx.compose.ui.graphics.Color(0xFF251C49))).padding(22.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text("WELCOME BACK", style = MaterialTheme.typography.labelMedium, color = hubColors.primary,
-                                    letterSpacing = androidx.compose.ui.unit.sp(1.8f))
+                                    letterSpacing = 1.8.sp)
                                 Text("Your AI workspace.", style = MaterialTheme.typography.headlineSmall, color = hubColors.onSurface,
                                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                                 Text("One command center for AI, agents, Android integrations and cloud tools.",

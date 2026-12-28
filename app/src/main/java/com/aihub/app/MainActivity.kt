@@ -79,6 +79,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var status by remember { mutableStateOf("Not tested") }
     var busy by remember { mutableStateOf(false) }
     var page by remember { mutableStateOf(if (initialSharedText.isNotBlank()) "Commander" else "Overview") }
+    var permissionRefresh by remember { mutableStateOf(0) }
     var hubSearchQuery by remember { mutableStateOf("") }
     var model by remember(context) { mutableStateOf(settings.getString("ai_primary_model", "kilo-auto/efficient") ?: "kilo-auto/efficient") }
     var prompt by remember { mutableStateOf("") }
@@ -370,7 +371,9 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         AndroidControlCenterPanel()
                     }
                     "Permissions" -> {
+                        val refreshSnapshot = permissionRefresh
                         Text("Permission Center", style = MaterialTheme.typography.titleMedium)
+                        OutlinedButton(onClick = { permissionRefresh++ }, modifier = Modifier.fillMaxWidth()) { Text("Refresh access status") }
                         Text("AI HUB shows the access it currently declares and provides safe links to Android's special-access settings. Grant only what you understand and need; Android may require you to confirm each change.")
                         PermissionCenter.sections.forEach { section ->
                             Text(section.title, style = MaterialTheme.typography.titleSmall)
@@ -379,7 +382,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(item.title, style = MaterialTheme.typography.titleSmall)
                                         Text(item.explanation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text(PermissionCenter.status(context, item), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                        Text(PermissionCenter.status(context, item) + if (refreshSnapshot >= 0) "" else "", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
                                         OutlinedButton(
                                             onClick = {
                                                 phoneCustomizationStatus = if (PermissionCenter.open(context, item)) {

@@ -552,15 +552,14 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                     page = "Providers"
                                     return@Button
                                 }
-                                val mentioned = AgentGroupMentionParser.ids(text).firstOrNull()
-                                val responder = selectedGroupMembers.firstOrNull { it.agentId == mentioned && it.enabled }
-                                if (mentioned != null && responder == null) {
-                                    groupChatStatus = "That agent is not a member of this group or is disabled."
+                                val mentionedIds = AgentGroupMentionParser.ids(text)
+                                val responders = if (mentionedIds.isEmpty()) emptyList() else mentionedIds.mapNotNull { id ->
+                                    selectedGroupMembers.firstOrNull { it.agentId == id && it.enabled }
+                                }
+                                if (mentionedIds.isNotEmpty() && responders.size != mentionedIds.size) {
+                                    groupChatStatus = "One or more mentioned agents are not group members or are disabled."
                                     return@Button
                                 }
-                                val responderId = responder?.agentId ?: "commander"
-                                val responderName = responder?.displayName ?: "Commander"
-                                val roleText = responder?.role ?: "Coordinate the group, answer the user, and decide which specialist is needed next. Do not claim work that has not been performed."
                                 val userRecord = try {
                                     agentGroupStore.appendMessage(groupId, "user", "You", text)
                                 } catch (e: Exception) {
@@ -568,32 +567,43 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                     return@Button
                                 }
                                 val userMessage = AgentGroupMessageRecord(userRecord, groupId, "user", "You", text, System.currentTimeMillis(), "SENT")
-                                val history = selectedGroupMessages + userMessage
-                                selectedGroupMessages = history
+                                selectedGroupMessages = selectedGroupMessages + userMessage
                                 groupMessageDraft = ""
                                 groupChatBusy = true
-                                groupChatStatus = responderName + " is replying…"
+                                groupChatStatus = if (responders.isEmpty()) "Commander is replying…" else responders.joinToString(", ") { it.displayName } + " are taking turns…"
                                 scope.launch {
-                                    val answer = StringBuilder()
                                     try {
-                                        val contextMessages = listOf(ChatMessage("system",
-                                            "You are " + responderName + " in a NEXA AI multi-agent group. Your role: " + roleText + ". Reply as this named group member. Keep the reply focused. You are a role-based agent using the app's configured model; do not claim access to tools or external agents unless provided in the conversation."))
-                                        val groupHistory = history.takeLast(30).map { item ->
-                                            ChatMessage(if (item.senderId == "user") "user" else "assistant", if (item.senderId == "user") item.content else item.senderName + ": " + item.content)
-                                        }
-                                        configuredChatStream(contextMessages + groupHistory, 1024, emptyList()).collect { event ->
-                                            if (event.delta != null) answer.append(event.delta)
-                                            if (event.error != null) groupChatStatus = "Reply error: " + event.error.take(180)
-                                        }
-                                        if (answer.isNotEmpty()) {
+                                        // Run explicitly mentioned members in order, sharing each completed reply as context.
+                                        // With no mention, route only to Commander. Never imply parallel or tool execution.
+                                        val queue = if (responders.isEmpty()) listOf<AgentGroupMemberRecord?>(null) else responders
+                                        var completed = 0
+                                        for (responder in queue) {
+                                            val responderId = responder?.agentId ?: "commander"
+                                            val responderName = responder?.displayName ?: "Commander"
+                                            val roleText = responder?.role ?: "Coordinate the group, answer the user, and decide which specialist is needed next. Do not claim work that has not been performed."
+                                            val answer = StringBuilder()
+                                            val currentHistory = withContext(Dispatchers.IO) { agentGroupStore.messages(groupId) }
+                                            val contextMessages = listOf(ChatMessage("system",
+                                                "You are " + responderName + " in a NEXA AI multi-agent group. Your role: " + roleText + ". Reply as this named group member. Keep the reply focused. You are a role-based agent using the app's configured model; do not claim access to tools or external agents unless provided in the conversation."))
+                                            val groupHistory = currentHistory.takeLast(30).map { item ->
+                                                ChatMessage(if (item.senderId == "user") "user" else "assistant", if (item.senderId == "user") item.content else item.senderName + ": " + item.content)
+                                            }
+                                            configuredChatStream(contextMessages + groupHistory, 1024, emptyList()).collect { event ->
+                                                if (event.delta != null) answer.append(event.delta)
+                                                if (event.error != null) groupChatStatus = "Reply error: " + event.error.take(180)
+                                            }
+                                            if (answer.isEmpty()) {
+                                                groupChatStatus = responderName + " returned no text; remaining agents were not called."
+                                                break
+                                            }
                                             withContext(Dispatchers.IO) {
                                                 agentGroupStore.appendMessage(groupId, responderId, responderName, answer.toString(), "DELIVERED")
                                             }
+                                            completed++
                                             selectedGroupMessages = withContext(Dispatchers.IO) { agentGroupStore.messages(groupId) }
-                                            groupChatStatus = responderName + " replied."
-                                        } else if (groupChatStatus.endsWith("is replying…")) {
-                                            groupChatStatus = "The provider returned no text."
+                                            groupChatStatus = responderName + " replied (" + completed + "/" + queue.size + ")."
                                         }
+                                        if (completed == queue.size) groupChatStatus = "Group turn complete • " + completed + " agent reply/replies."
                                     } catch (e: Exception) {
                                         groupChatStatus = "Group reply failed: " + (e.message ?: "provider error")
                                     } finally {

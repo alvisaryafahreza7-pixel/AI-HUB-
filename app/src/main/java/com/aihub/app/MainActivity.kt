@@ -397,12 +397,12 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                     Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Image(
-                            painter = painterResource(id = R.drawable.ai_hub_logo),
-                            contentDescription = "AI HUB official logo",
+                            painter = painterResource(id = R.drawable.nexa_ai_logo),
+                            contentDescription = "NEXA AI logo",
                             modifier = Modifier.size(48.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
                         )
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text("AI HUB", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                            Text("NEXA AI", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                                 color = hubColors.onSurface)
                             Text("YOUR DIGITAL COMMAND CENTER", style = MaterialTheme.typography.labelSmall,
                                 color = hubColors.primary, letterSpacing = 1.1.sp)
@@ -1088,7 +1088,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         ))).padding(horizontal = 16.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Surface(shape = androidx.compose.foundation.shape.CircleShape, color = androidx.compose.ui.graphics.Color(0xFF164B61)) {
-                                Text("AI", Modifier.padding(12.dp), color = hubColors.primary, style = MaterialTheme.typography.titleMedium)
+                                Text("N", Modifier.padding(12.dp), color = hubColors.primary, style = MaterialTheme.typography.titleMedium)
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text("NEXA AI", style = MaterialTheme.typography.titleMedium, color = hubColors.onSurface)

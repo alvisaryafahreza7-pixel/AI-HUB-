@@ -126,6 +126,16 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     val settings = remember(context) { context.getSharedPreferences("aihub_settings", android.content.Context.MODE_PRIVATE) }
     val reminderStore = remember(context) { ReminderStore(context) }
     val embeddedAgentStore = remember(context) { EmbeddedAgentStore(context) }
+    val agentGroupStore = remember(context) { AgentGroupStore(context) }
+    var agentGroups by remember { mutableStateOf(emptyList<AgentGroupRecord>()) }
+    var selectedGroupId by remember { mutableStateOf<String?>(null) }
+    var selectedGroupMembers by remember { mutableStateOf(emptyList<AgentGroupMemberRecord>()) }
+    var selectedGroupMessages by remember { mutableStateOf(emptyList<AgentGroupMessageRecord>()) }
+    var newAgentGroupName by remember { mutableStateOf("") }
+    var groupMessageDraft by remember { mutableStateOf("") }
+    var groupChatBusy by remember { mutableStateOf(false) }
+    var groupChatStatus by remember { mutableStateOf("Create a group and add specialist roles.") }
+
     var embeddedAgentMessages by remember { mutableStateOf(emptyList<ChatMessage>()) }
     var embeddedAgentPrompt by remember { mutableStateOf("") }
     var embeddedAgentStreaming by remember { mutableStateOf("") }
@@ -309,6 +319,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
         agentTasks = withContext(Dispatchers.IO) { agentStore.agentTasks() }
         skillRecords = withContext(Dispatchers.IO) { agentStore.skills() }
         automationRecords = withContext(Dispatchers.IO) { agentStore.automations() }
+        agentGroups = withContext(Dispatchers.IO) { agentGroupStore.groups() }
     }
 
     LaunchedEffect(agentTasks) {
@@ -417,6 +428,184 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     
                 }
                 when(page) {
+
+                    "Groups" -> {
+                        Text("Agent groups", style = MaterialTheme.typography.headlineSmall, color = hubColors.onSurface)
+                        Text("Create WhatsApp-style rooms where named NEXA specialist roles can reply in one shared conversation.", color = hubColors.onSurfaceVariant)
+                        OutlinedTextField(value = newAgentGroupName, onValueChange = { newAgentGroupName = it.take(64) }, modifier = Modifier.fillMaxWidth(), label = { Text("New group name") }, singleLine = true)
+                        Button(onClick = {
+                            try {
+                                val id = agentGroupStore.createGroup(newAgentGroupName)
+                                agentGroups = agentGroupStore.groups()
+                                newAgentGroupName = ""
+                                selectedGroupId = id
+                                selectedGroupMembers = agentGroupStore.members(id)
+                                selectedGroupMessages = agentGroupStore.messages(id)
+                                groupChatStatus = "Group created. Add specialist roles below."
+                                page = "Group Chat"
+                            } catch (e: Exception) { groupChatStatus = e.message ?: "Could not create group." }
+                        }, enabled = newAgentGroupName.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("＋  Create group") }
+                        if (agentGroups.isEmpty()) Text("No groups yet. Create your first agent group above.", color = hubColors.onSurfaceVariant)
+                        agentGroups.forEach { group ->
+                            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF101A30))) {
+                                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(group.name, style = MaterialTheme.typography.titleMedium, color = hubColors.onSurface)
+                                        Text(group.description.ifBlank { "Agent group • " + agentGroupStore.members(group.id).size + " members" }, style = MaterialTheme.typography.bodySmall, color = hubColors.onSurfaceVariant)
+                                    }
+                                    TextButton(onClick = {
+                                        selectedGroupId = group.id
+                                        selectedGroupMembers = agentGroupStore.members(group.id)
+                                        selectedGroupMessages = agentGroupStore.messages(group.id)
+                                        groupChatStatus = "Group conversation loaded."
+                                        page = "Group Chat"
+                                    }) { Text("Open") }
+                                }
+                            }
+                        }
+                        Text(groupChatStatus, style = MaterialTheme.typography.bodySmall, color = hubColors.onSurfaceVariant)
+                    }
+                    "Group Chat" -> {
+                        val activeGroup = agentGroups.firstOrNull { it.id == selectedGroupId }
+                        if (activeGroup == null) {
+                            Text("Select or create a group first.")
+                            Button(onClick = { page = "Groups" }) { Text("Back to groups") }
+                        } else {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                TextButton(onClick = { page = "Groups" }) { Text("‹ Groups") }
+                                Column(Modifier.weight(1f)) {
+                                    Text(activeGroup.name, style = MaterialTheme.typography.titleLarge, color = hubColors.onSurface)
+                                    Text(selectedGroupMembers.size.toString() + " members • private local history", style = MaterialTheme.typography.labelSmall, color = hubColors.primary)
+                                }
+                            }
+                            Text("Add specialist roles", style = MaterialTheme.typography.titleSmall, color = hubColors.onSurface)
+                            Text("Each role uses your configured model when mentioned. These are role-based agent sessions, not separate external services.", style = MaterialTheme.typography.bodySmall, color = hubColors.onSurfaceVariant)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(
+                                    Triple("coding", "Coding Agent", "Code writing and debugging"),
+                                    Triple("research", "Research Agent", "Research and analysis")
+                                ).forEach { preset ->
+                                    OutlinedButton(onClick = {
+                                        try {
+                                            agentGroupStore.addAgent(activeGroup.id, preset.first, preset.second, preset.third, true)
+                                            selectedGroupMembers = agentGroupStore.members(activeGroup.id)
+                                            groupChatStatus = preset.second + " added. Mention @" + preset.first + " to call it."
+                                        } catch (e: Exception) { groupChatStatus = e.message ?: "Could not add agent." }
+                                    }, enabled = selectedGroupMembers.none { it.agentId == preset.first }, modifier = Modifier.weight(1f)) { Text(preset.second) }
+                                }
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(
+                                    Triple("android", "Android Agent", "Android integration guidance"),
+                                    Triple("review", "Review Agent", "Review and verification")
+                                ).forEach { preset ->
+                                    OutlinedButton(onClick = {
+                                        try {
+                                            agentGroupStore.addAgent(activeGroup.id, preset.first, preset.second, preset.third, true)
+                                            selectedGroupMembers = agentGroupStore.members(activeGroup.id)
+                                            groupChatStatus = preset.second + " added. Mention @" + preset.first + " to call it."
+                                        } catch (e: Exception) { groupChatStatus = e.message ?: "Could not add agent." }
+                                    }, enabled = selectedGroupMembers.none { it.agentId == preset.first }, modifier = Modifier.weight(1f)) { Text(preset.second) }
+                                }
+                            }
+                            selectedGroupMembers.forEach { member ->
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(member.displayName, color = hubColors.onSurface, style = MaterialTheme.typography.bodyMedium)
+                                        Text("@" + member.agentId + " • " + member.role, color = hubColors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    TextButton(onClick = {
+                                        try {
+                                            agentGroupStore.removeAgent(activeGroup.id, member.agentId)
+                                            selectedGroupMembers = agentGroupStore.members(activeGroup.id)
+                                        } catch (e: Exception) { groupChatStatus = e.message ?: "Could not remove member." }
+                                    }) { Text("Remove") }
+                                }
+                            }
+                            HorizontalDivider(color = androidx.compose.ui.graphics.Color(0xFF294257))
+                            Text("Conversation", style = MaterialTheme.typography.titleMedium, color = hubColors.onSurface)
+                            selectedGroupMessages.forEach { message ->
+                                val isUser = message.senderId == "user"
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start) {
+                                    Surface(
+                                        modifier = Modifier.widthIn(max = 310.dp),
+                                        color = if (isUser) androidx.compose.ui.graphics.Color(0xFF075E54) else androidx.compose.ui.graphics.Color(0xFF1B2C3A),
+                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+                                    ) {
+                                        Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(message.senderName, style = MaterialTheme.typography.labelSmall, color = if (isUser) androidx.compose.ui.graphics.Color(0xFFB7E8D8) else hubColors.primary)
+                                            Text(message.content, color = androidx.compose.ui.graphics.Color(0xFFEAF3F7))
+                                            Text(java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(java.util.Date(message.createdAt)) + if (isUser) "  ✓" else "",
+                                                modifier = Modifier.align(androidx.compose.ui.Alignment.End), style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color(0xFFA9C3C8))
+                                        }
+                                    }
+                                }
+                            }
+                            if (selectedGroupMessages.isEmpty()) Text("No messages yet. Say hello to the group.", color = hubColors.onSurfaceVariant)
+                            OutlinedTextField(value = groupMessageDraft, onValueChange = { groupMessageDraft = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Message the group") }, placeholder = { Text("Try @coding or @research…") }, minLines = 1, maxLines = 4)
+                            Button(onClick = {
+                                val text = groupMessageDraft.trim()
+                                val groupId = activeGroup.id
+                                if (text.isBlank() || groupChatBusy) return@Button
+                                if (apiKey.isBlank()) {
+                                    groupChatStatus = "Connect an AI provider first."
+                                    page = "Providers"
+                                    return@Button
+                                }
+                                val mentioned = AgentGroupMentionParser.ids(text).firstOrNull()
+                                val responder = selectedGroupMembers.firstOrNull { it.agentId == mentioned && it.enabled }
+                                if (mentioned != null && responder == null) {
+                                    groupChatStatus = "That agent is not a member of this group or is disabled."
+                                    return@Button
+                                }
+                                val responderId = responder?.agentId ?: "commander"
+                                val responderName = responder?.displayName ?: "Commander"
+                                val roleText = responder?.role ?: "Coordinate the group, answer the user, and decide which specialist is needed next. Do not claim work that has not been performed."
+                                val userRecord = try {
+                                    agentGroupStore.appendMessage(groupId, "user", "You", text)
+                                } catch (e: Exception) {
+                                    groupChatStatus = e.message ?: "Could not save message."
+                                    return@Button
+                                }
+                                val userMessage = AgentGroupMessageRecord(userRecord, groupId, "user", "You", text, System.currentTimeMillis(), "SENT")
+                                val history = selectedGroupMessages + userMessage
+                                selectedGroupMessages = history
+                                groupMessageDraft = ""
+                                groupChatBusy = true
+                                groupChatStatus = responderName + " is replying…"
+                                scope.launch {
+                                    val answer = StringBuilder()
+                                    try {
+                                        val contextMessages = listOf(ChatMessage("system",
+                                            "You are " + responderName + " in a NEXA AI multi-agent group. Your role: " + roleText + ". Reply as this named group member. Keep the reply focused. You are a role-based agent using the app's configured model; do not claim access to tools or external agents unless provided in the conversation."))
+                                        val groupHistory = history.takeLast(30).map { item ->
+                                            ChatMessage(if (item.senderId == "user") "user" else "assistant", if (item.senderId == "user") item.content else item.senderName + ": " + item.content)
+                                        }
+                                        configuredChatStream(contextMessages + groupHistory, 1024, emptyList()).collect { event ->
+                                            if (event.delta != null) answer.append(event.delta)
+                                            if (event.error != null) groupChatStatus = "Reply error: " + event.error.take(180)
+                                        }
+                                        if (answer.isNotEmpty()) {
+                                            withContext(Dispatchers.IO) {
+                                                agentGroupStore.appendMessage(groupId, responderId, responderName, answer.toString(), "DELIVERED")
+                                            }
+                                            selectedGroupMessages = withContext(Dispatchers.IO) { agentGroupStore.messages(groupId) }
+                                            groupChatStatus = responderName + " replied."
+                                        } else if (groupChatStatus.endsWith("is replying…")) {
+                                            groupChatStatus = "The provider returned no text."
+                                        }
+                                    } catch (e: Exception) {
+                                        groupChatStatus = "Group reply failed: " + (e.message ?: "provider error")
+                                    } finally {
+                                        groupChatBusy = false
+                                    }
+                                }
+                            }, enabled = !groupChatBusy && groupMessageDraft.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                                Text(if (groupChatBusy) "Agent replying…" else "➤  Send to group")
+                            }
+                            Text(groupChatStatus, style = MaterialTheme.typography.bodySmall, color = hubColors.onSurfaceVariant)
+                        }
+                    }
                     "Tools" -> {
                         Text("Connect and use your Android and cloud capabilities.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         OutlinedTextField(
@@ -1094,6 +1283,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 Text("NEXA AI", style = MaterialTheme.typography.titleMedium, color = hubColors.onSurface)
                                 Text(if (busy) "typing…" else "Private conversation • saved on device", style = MaterialTheme.typography.labelSmall, color = hubColors.primary)
                             }
+                            TextButton(onClick = { agentGroups = agentGroupStore.groups(); page = "Groups" }) { Text("Groups") }
                             TextButton(onClick = { page = "Overview" }) { Text("Close") }
                         }
                         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {

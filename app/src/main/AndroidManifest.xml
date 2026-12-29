@@ -19,18 +19,8 @@
         android:theme="@style/Theme.AIHUB"
         android:icon="@drawable/ai_hub_logo"
         android:roundIcon="@drawable/ai_hub_logo"
-        android:label="AI HUB"
+        android:label="NEXA AI"
         android:networkSecurityConfig="@xml/network_security_config">
-        <activity
-            android:name=".LauncherActivity"
-            android:exported="true"
-            android:label="AI HUB Home">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.HOME" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

@@ -1,50 +1,41 @@
-# AI HUB
+# NEXA AI
 
-AI HUB is a native Android assistant workspace. Version 1.0.0 is the first installable milestone; capabilities that are not implemented or connected are described as unavailable rather than implied to work.
+NEXA AI is a native Android AI-agent app. Its first priority is a reliable, usable chat experience; the separate NEXAHL launcher and ShizukuX platform are independent companion projects.
 
-## Version 1.0.0
+## Chat — first usable milestone
 
-- Native chat with the configured OpenAI-compatible provider, streamed responses, locally stored chat history, bounded context selection, and token-saving helpers.
-- Separate embedded in-app agent conversation, provider-backed responses, bounded saved-memory context, and optional read-only MCP tools.
-- Commander and Main Agent planning/review roles. The user remains the final authority; the current UI may require the user to review and manually send a handoff.
-- Explicitly approved, bounded read-only MCP task execution. Device-changing and external write actions remain blocked unless a specific safe adapter is implemented and approved.
-- Provider credentials protected by Android Keystore-backed storage.
-- Android launcher app search, category grouping, favorites, recent apps, app details, and launch shortcuts.
-- Android control shortcuts and a Permission Center that reports supported OS access states.
-- Local reminders with battery-friendly, inexact Android alarms.
-- Voice input and text-to-speech handoff where the device speech services are available.
+- Chat opens immediately when the app launches.
+- OpenAI-compatible provider configuration (base URL, model ID, and API key).
+- Streaming assistant responses and locally stored conversation history.
+- API credentials protected with Android Keystore-backed storage.
+- Chat context and output limits with token-saving helpers.
+- Optional, bounded read-only MCP tool calls when the user explicitly enables eligible tools.
+- Text attachment and user-triggered voice input where Android speech services are available.
 
-## Compatibility
+To chat, open **Set up AI provider** in the chat screen and enter an OpenAI-compatible endpoint, model ID, and API key. The app does not bundle a ChatGPT subscription or a shared API key. Provider access, quotas, and any charges are controlled by the provider. Never commit API keys or share them in screenshots.
 
-- Native Android application.
-- Minimum Android version: Android 8.0 (API 26).
-- Android 12 / API 31 devices are supported by the configured SDK range.
-- Some system controls and special access features depend on the Android version and OEM behavior.
-- Shizuku, Dhizuku, Termux, AndroidHarness, and external A2A connections must be configured and independently verified. An installed companion app does not mean the integration is connected.
-- A live ChatGPT session/model is not bundled in the APK. Configure a supported provider in AI HUB.
+The default provider endpoint is the Kilo AI Gateway. Users may configure another compatible endpoint in provider settings.
 
-## Build and tests
+## Agent architecture
 
-The Android CI workflow runs unit tests, Android lint, and builds a debug APK. The debug APK is for testing and is not the release artifact.
+NEXA AI includes the embedded agent, Commander/Main Agent planning roles, local memory/workspace, and optional MCP integrations. Some advanced remote operations are still adapter-dependent and must not be described as available until implemented and tested. Tool calls are bounded by allowlists and explicit approval rules.
 
-A signed release is created only from a version tag such as `v1.0.0`. The release workflow verifies tests and lint, builds the release APK, verifies its signature and alignment, calculates a SHA-256 checksum, and publishes a GitHub Release.
+## Companion applications
 
-## Persistent release signing
+- **ShizukuX:** a separate Android privilege-service application integrating compatible Shizuku-family and Dhizuku capabilities.
+- **NEXAHL:** a separate Android home launcher.
+- NEXA AI communicates with companion applications only through documented, user-authorized APIs/IPC. This repository does not bundle either companion app.
 
-Before creating the first release tag, configure these repository Actions secrets:
+## Compatibility and verification
 
-- `ANDROID_KEYSTORE_BASE64`: base64-encoded persistent JKS/PKCS12 keystore.
-- `ANDROID_KEYSTORE_PASSWORD`: keystore password.
-- `ANDROID_KEY_ALIAS`: signing key alias.
-- `ANDROID_KEY_PASSWORD`: signing key password.
-
-Generate the signing key once, keep a secure offline backup, and reuse exactly the same keystore for every future update. Never commit the keystore or passwords to the repository and never share them in chat. Losing the keystore prevents installing future updates over the existing app; a different key requires uninstalling the old app and loses its local data.
+- Native Android app; minimum Android 8.0 (API 26).
+- Android 12 / API 31 is within the configured SDK range.
+- CI runs unit tests, Android lint, and debug/release-variant compilation.
+- A successful CI build does not replace real-device testing. Verify provider configuration and a complete request/response on the target Android 12 device before calling the release production-ready.
 
 ## Security
 
-- API credentials are stored in Android Keystore-backed storage.
-- Optional special Android access is not enabled automatically.
-- MCP tool calls are limited by allowlists, bounded arguments/results, and read-only policies.
-- A2A task sending requires explicit user approval.
-- Do not expose arbitrary shell execution, unrestricted file access, or unreviewed external write actions.
-- A phone-local MCP server is not directly reachable from a cloud Commander without a separately secured public HTTPS bridge.
+- Provider credentials use Android Keystore-backed storage.
+- No API key is included in the source tree or APK.
+- Device-changing actions require a dedicated, reviewed adapter and explicit confirmation.
+- MCP outputs are untrusted data and are not treated as instructions.

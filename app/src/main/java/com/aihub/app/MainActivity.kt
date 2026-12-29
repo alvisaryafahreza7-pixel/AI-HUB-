@@ -139,7 +139,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
     var fallbackModel by remember(context) { mutableStateOf(settings.getString("ai_fallback_model", "kilo-auto/efficient") ?: "kilo-auto/efficient") }
     var status by remember { mutableStateOf("Not tested") }
     var busy by remember { mutableStateOf(false) }
-    var page by remember { mutableStateOf(if (initialSharedText.isNotBlank()) "Commander" else "Overview") }
+    var page by remember { mutableStateOf("Chat") }
     var permissionRefresh by remember { mutableStateOf(0) }
     var hubSearchQuery by remember { mutableStateOf("") }
     var model by remember(context) { mutableStateOf(settings.getString("ai_primary_model", "kilo-auto/efficient") ?: "kilo-auto/efficient") }
@@ -1091,7 +1091,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                 Text("AI", Modifier.padding(12.dp), color = hubColors.primary, style = MaterialTheme.typography.titleMedium)
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("AI HUB Assistant", style = MaterialTheme.typography.titleMedium, color = hubColors.onSurface)
+                                Text("NEXA AI", style = MaterialTheme.typography.titleMedium, color = hubColors.onSurface)
                                 Text(if (busy) "typing…" else "Private conversation • saved on device", style = MaterialTheme.typography.labelSmall, color = hubColors.primary)
                             }
                             TextButton(onClick = { page = "Overview" }) { Text("Close") }
@@ -1099,6 +1099,19 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
                             TextButton(onClick = { chatSettingsExpanded = !chatSettingsExpanded }) {
                                 Text(if (chatSettingsExpanded) "Hide chat settings" else "Chat settings  ⚙")
+                            }
+                        }
+                        if (apiKey.isBlank()) {
+                            Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                                colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF173247))) {
+                                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Connect your AI provider", style = MaterialTheme.typography.titleSmall, color = hubColors.onSurface)
+                                    Text("Add an OpenAI-compatible API endpoint, model ID, and API key to start chatting. Credentials are stored locally with Android Keystore protection.",
+                                        style = MaterialTheme.typography.bodySmall, color = hubColors.onSurfaceVariant)
+                                    Button(onClick = { page = "Providers" }, modifier = Modifier.fillMaxWidth()) {
+                                        Text("Set up AI provider")
+                                    }
+                                }
                             }
                         }
                         if (chatSettingsExpanded) {
@@ -1129,7 +1142,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                         color = androidx.compose.ui.graphics.Color(0xFF1B3442),
                                         shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
                                     ) {
-                                        Text("Your AI HUB conversation starts here.", Modifier.padding(12.dp),
+                                        Text("Your NEXA AI conversation starts here.", Modifier.padding(12.dp),
                                             color = androidx.compose.ui.graphics.Color(0xFFD6E5EA), style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
@@ -1159,7 +1172,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                     }
                                 }
                                 if (streamingText.isNotEmpty()) {
-                                    Text("AI HUB • GENERATING", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    Text("NEXA AI • GENERATING", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                     Text(streamingText)
                                 }
                             }
@@ -1205,7 +1218,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                             }
                             val question = TokenSaver.optimizeInput(rawQuestion)
                             val outputLimit = maxOutputTokens.toIntOrNull()
-                            if (apiKey.isBlank()) { chatStatus = "Add your Kilo API key in Providers first"; return@Button }
+                            if (apiKey.isBlank()) { chatStatus = "Connect an OpenAI-compatible provider in Settings first"; page = "Providers"; return@Button }
                             if (model.isBlank() || question.isBlank()) { chatStatus = "Enter a model ID and message"; return@Button }
                             if (question.length > 10000) { chatStatus = "Message is too long. Keep it under 10,000 characters."; return@Button }
                             if (outputLimit == null || outputLimit !in 256..8192) { chatStatus = "Set output tokens between 256 and 8192."; return@Button }
@@ -1215,7 +1228,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                             prompt = ""
                             streamingText = ""
                             busy = true
-                            chatStatus = "Connecting to Kilo stream..."
+                            chatStatus = "Connecting to AI provider..."
                             tokenStatus = "Preparing a compact context from " + updatedHistory.size + " saved messages..."
                             scope.launch {
                                 val responseText = StringBuilder()
@@ -1332,7 +1345,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                                         withContext(Dispatchers.IO) { chatStore.append("assistant", responseText.toString()) }
                                         tokenStatus = tokenStatus + " • Estimated output: " + estimateTokens(responseText.toString()) + " tokens"
                                     }
-                                    if (responseText.isEmpty() && chatStatus == "Stream finished") chatStatus = "Kilo returned no text."
+                                    if (responseText.isEmpty() && chatStatus == "Stream finished") chatStatus = "AI provider returned no text."
                                 } catch (e: Exception) {
                                     chatStatus = "Stream failed: " + (e.message ?: "network error")
                                     if (responseText.isNotEmpty()) {
@@ -1353,7 +1366,7 @@ private fun HubScreen(secrets: SecretStore, mcpStore: McpServerStore, chatStore:
                     "Embedded Agent" -> {
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("Native AI HUB Embedded Agent", style = MaterialTheme.typography.titleMedium)
+                                Text("NEXA AI Embedded Agent", style = MaterialTheme.typography.titleMedium)
                                 Text("This agent runs inside AI HUB under the Commander, uses the configured model provider, and keeps a separate local conversation. Optional MCP access is limited to explicitly enabled, approved read-only tools.")
                                 Text("Provider: " + if (apiKey.isBlank()) "API key required" else model, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                             }

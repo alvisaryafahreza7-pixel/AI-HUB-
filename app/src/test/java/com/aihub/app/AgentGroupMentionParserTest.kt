@@ -9,7 +9,7 @@ class AgentGroupMentionParserTest {
     }
 
     @Test fun ignoresOrdinaryEmailLikeAndLongMentions() {
-        assertEquals(emptyList<String>(), AgentGroupMentionParser.ids("name@example.com @this-agent-name-is-far-too-long-to-be-valid-123456789"))
+        assertEquals(emptyList<String>(), AgentGroupMentionParser.ids("name@example.com @" + "x".repeat(80)))
     }
 
     @Test fun boundsMentionCount() {

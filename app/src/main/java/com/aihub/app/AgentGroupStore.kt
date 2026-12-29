@@ -112,7 +112,7 @@ class AgentGroupStore(context: Context) : SQLiteOpenHelper(context.applicationCo
 
 /** Mention parsing is deterministic; the caller must still check member enablement and adapter connectivity. */
 object AgentGroupMentionParser {
-    private val mentionPattern = Regex("@([A-Za-z0-9._-]{1,64})")
+    private val mentionPattern = Regex("(?<![A-Za-z0-9._%+-])@([A-Za-z0-9._-]{1,64})(?![A-Za-z0-9._-])")
     fun ids(text: String): List<String> = mentionPattern.findAll(text)
         .map { it.groupValues[1].lowercase() }.distinct().take(8).toList()
 }
